@@ -219,7 +219,7 @@ public abstract class AurMetadataRepositoryContract
         return AurMetadataDelta.Compute(new Dictionary<string, AurPackageMetadata>(StringComparer.Ordinal), packages);
     }
 
-    private protected static Dictionary<string, AurPackageMetadata> ToDictionary(IEnumerable<AurPackageMetadata> packages)
+    private static Dictionary<string, AurPackageMetadata> ToDictionary(IEnumerable<AurPackageMetadata> packages)
     {
         return packages.ToDictionary(p => p.Name, StringComparer.Ordinal);
     }
@@ -231,7 +231,7 @@ public abstract class AurMetadataRepositoryContract
         yield return NewMeta(1003, "portable-pro", "portable-pro");
     }
 
-    private protected static AurPackageMetadata NewMeta(long id, string name, string packageBase)
+    private static AurPackageMetadata NewMeta(long id, string name, string packageBase)
     {
         return new AurPackageMetadata(
             id, name, id, packageBase, "1.0-1",
