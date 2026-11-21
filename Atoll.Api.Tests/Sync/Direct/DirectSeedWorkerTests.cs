@@ -64,7 +64,7 @@ public class DirectSeedWorkerTests
     {
         public HashSet<string> FailFor { get; } = [];
 
-        public CancellationTokenSource? CancelDuringFetch { get; set; }
+        public CancellationTokenSource? CancelDuringFetch { get; init; }
 
         public async Task<IReadOnlyDictionary<string, byte[]>> FetchFilesAsync(
             string packageBase, CancellationToken ct = default)
@@ -253,7 +253,7 @@ public class DirectSeedWorkerTests
         {
             Assert.Equal(DirectSeedCycleOutcome.Completed, result.Outcome);
             Assert.Equal(1, result.Seeded);
-            Assert.Equal(new[] { "fine" }, service.SeedCalls, StringComparer.Ordinal);
+            Assert.Equal(["fine"], service.SeedCalls, StringComparer.Ordinal);
             Assert.Equal(1, snapshot.Seeded);
             Assert.Equal(1, snapshot.Failed);
             Assert.Equal(1, snapshot.CyclesCompleted);

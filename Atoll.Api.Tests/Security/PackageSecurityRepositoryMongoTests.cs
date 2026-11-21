@@ -117,7 +117,7 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
         }
 
         // Exercises the query shape used by MongoPackageSecurityRepository.ListHeadStatusesAsync.
-        var explain = await _client.GetDatabase(_database).RunCommandAsync<BsonDocument>(new BsonDocumentCommand<BsonDocument>(new BsonDocument
+        var explain = await _client.GetDatabase(_database).RunCommandAsync(new BsonDocumentCommand<BsonDocument>(new BsonDocument
             {
                 {
                     "explain", new BsonDocument

@@ -61,7 +61,7 @@ public class AurMetadataDeltaTests
         var persisted = Meta("a");
         var changed = Meta("b") with { Version = "2.0-1", NumVotes = 9 };
 
-        var delta = AurMetadataDelta.Compute(Previous([persisted, Meta("b")]), [Meta("a"), changed]);
+        var delta = AurMetadataDelta.Compute(Previous(persisted, Meta("b")), [Meta("a"), changed]);
 
         Assert.Multiple(() =>
         {
@@ -88,7 +88,7 @@ public class AurMetadataDeltaTests
         var persisted = Meta("a");
         var changed = WithCollection(Meta("a"), field, ["extra"]);
 
-        var delta = AurMetadataDelta.Compute(Previous([persisted]), [changed]);
+        var delta = AurMetadataDelta.Compute(Previous(persisted), [changed]);
 
         Assert.Multiple(() =>
         {
@@ -101,7 +101,7 @@ public class AurMetadataDeltaTests
     [Fact]
     public void Compute_AddedName_ProducesOneUpsert()
     {
-        var delta = AurMetadataDelta.Compute(Previous([Meta("a")]), [Meta("a"), Meta("b")]);
+        var delta = AurMetadataDelta.Compute(Previous(Meta("a")), [Meta("a"), Meta("b")]);
 
         Assert.Multiple(() =>
         {
@@ -114,7 +114,7 @@ public class AurMetadataDeltaTests
     [Fact]
     public void Compute_VanishedName_ProducesOneRemoval()
     {
-        var delta = AurMetadataDelta.Compute(Previous([Meta("a"), Meta("b")]), [Meta("a")]);
+        var delta = AurMetadataDelta.Compute(Previous(Meta("a"), Meta("b")), [Meta("a")]);
 
         Assert.Multiple(() =>
         {
@@ -132,7 +132,7 @@ public class AurMetadataDeltaTests
         var persisted = Meta("a") with { Popularity = 12.5, LastModified = 1700000000 };
 
         var delta = AurMetadataDelta.Compute(
-            Previous([persisted]),
+            Previous(persisted),
             [Meta("a") with { Popularity = 10.84, LastModified = 1700000000 }]);
 
         var upsert = Assert.Single(delta.Upserts);
@@ -153,7 +153,7 @@ public class AurMetadataDeltaTests
         // document wholesale rather than reading as an add/remove pair.
         var persisted = Meta("a", id: 100);
 
-        var delta = AurMetadataDelta.Compute(Previous([persisted]), [Meta("a", id: 900)]);
+        var delta = AurMetadataDelta.Compute(Previous(persisted), [Meta("a", id: 900)]);
 
         Assert.Multiple(() =>
         {
@@ -170,7 +170,7 @@ public class AurMetadataDeltaTests
         var first = Meta("a") with { Version = "1.0-1" };
         var last = Meta("a") with { Version = "2.0-1" };
 
-        var delta = AurMetadataDelta.Compute(Previous([first]), [first, last]);
+        var delta = AurMetadataDelta.Compute(Previous(first), [first, last]);
 
         Assert.Multiple(() =>
         {

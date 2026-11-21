@@ -72,7 +72,7 @@ public class PackageSearchRelevancePerfTests
         "li",
         "lib",
         "xz",
-        new string('z', RelevanceQueryParser.MaxQueryLength)
+        new('z', RelevanceQueryParser.MaxQueryLength)
     ];
 
     // Eight compound segments at 232 characters: the widest legal query, and each segment truncates
@@ -402,8 +402,7 @@ public class PackageSearchRelevancePerfTests
         Assert.Multiple(() =>
         {
             Assert.Equal(VimCandidates, onCaptured.Length);
-            Assert.Equal(1, onCurrent.Length);
-            Assert.Equal("vim", onCurrent[0].Package.Name);
+            Assert.Equal("vim", Assert.Single(onCurrent).Package.Name);
         });
     }
 

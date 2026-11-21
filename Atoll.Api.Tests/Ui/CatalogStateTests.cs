@@ -35,7 +35,7 @@ public sealed class CatalogStateTests
         Assert.Multiple(() =>
         {
             Assert.Equal(CatalogState.Default, state);
-            Assert.All(state.ToQueryParameters().Values, value => Assert.Null(value));
+            Assert.All(state.ToQueryParameters().Values, Assert.Null);
         });
     }
 
@@ -90,7 +90,7 @@ public sealed class CatalogStateTests
         {
             Assert.Equal(CatalogSearchMode.Relevance, state.Mode);
             Assert.Equal(CatalogSort.NameAsc, state.Sort);
-            Assert.All(parameters.Values, value => Assert.Null(value));
+            Assert.All(parameters.Values, Assert.Null);
         });
     }
 

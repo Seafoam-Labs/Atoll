@@ -37,7 +37,7 @@ public class ProxyOptionsTests
             var network = Assert.Single(forwarded.KnownIPNetworks);
             Assert.Equal(IPAddress.Parse("127.0.0.0"), network.BaseAddress);
             Assert.Equal(8, network.PrefixLength);
-            Assert.Equal(new[] { IPAddress.IPv6Loopback }, forwarded.KnownProxies);
+            Assert.Equal([IPAddress.IPv6Loopback], forwarded.KnownProxies);
         });
     }
 
@@ -55,9 +55,9 @@ public class ProxyOptionsTests
         Assert.Multiple(() =>
         {
             Assert.Equal(
-                new[] { ("172.31.0.0", 16), ("10.0.0.0", 8) },
+                [("172.31.0.0", 16), ("10.0.0.0", 8)],
                 forwarded.KnownIPNetworks.Select(network => (network.BaseAddress.ToString(), network.PrefixLength)));
-            Assert.Equal(new[] { IPAddress.Parse("192.0.2.10") }, forwarded.KnownProxies);
+            Assert.Equal([IPAddress.Parse("192.0.2.10")], forwarded.KnownProxies);
             Assert.Equal("CloudFront-Forwarded-Proto", forwarded.ForwardedProtoHeaderName);
             Assert.Equal(2, forwarded.ForwardLimit);
         });

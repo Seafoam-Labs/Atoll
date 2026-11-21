@@ -322,8 +322,8 @@ public class PackageServiceTests
         Assert.Multiple(() =>
         {
             // Ascending is the uniform default; packages absent from the catalog rank as zero votes.
-            Assert.Equal(new[] { "v-missing", "v-a" }, firstPage.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(new[] { "v-b", "v-c" }, secondPage.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["v-missing", "v-a"], firstPage.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["v-b", "v-c"], secondPage.Items.Select(item => item.Name), StringComparer.Ordinal);
             Assert.Equal(4, secondPage.TotalItems);
             Assert.Equal(2, secondPage.TotalPages);
         });
@@ -351,8 +351,8 @@ public class PackageServiceTests
         Assert.Multiple(() =>
         {
             // Equal votes tie-break on name; packages absent from the catalog rank as zero votes.
-            Assert.Equal(new[] { "v-b", "v-c" }, firstPage.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(new[] { "v-a", "v-missing" }, secondPage.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["v-b", "v-c"], firstPage.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["v-a", "v-missing"], secondPage.Items.Select(item => item.Name), StringComparer.Ordinal);
             Assert.Null(secondPage.Items[1].NumVotes);
         });
     }
@@ -378,9 +378,9 @@ public class PackageServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.Equal(new[] { "p-b", "p-a" }, firstPage.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["p-b", "p-a"], firstPage.Items.Select(item => item.Name), StringComparer.Ordinal);
             Assert.Equal(10.5, firstPage.Items[0].Popularity);
-            Assert.Equal(new[] { "p-c" }, secondPage.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["p-c"], secondPage.Items.Select(item => item.Name), StringComparer.Ordinal);
         });
     }
 
@@ -407,8 +407,8 @@ public class PackageServiceTests
         {
             // Version strings compare ordinally, so "2.0.0-1" outranks "10.0.0-1"; a package
             // absent from the catalog has no version and sorts last.
-            Assert.Equal(new[] { "ver-a", "ver-c" }, firstPage.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(new[] { "ver-b", "ver-missing" }, secondPage.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["ver-a", "ver-c"], firstPage.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["ver-b", "ver-missing"], secondPage.Items.Select(item => item.Name), StringComparer.Ordinal);
             Assert.Null(secondPage.Items[1].Version);
         });
     }
@@ -427,8 +427,8 @@ public class PackageServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.Equal(new[] { "n-c", "n-b" }, firstPage.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(new[] { "n-a" }, secondPage.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["n-c", "n-b"], firstPage.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["n-a"], secondPage.Items.Select(item => item.Name), StringComparer.Ordinal);
         });
     }
 
@@ -453,7 +453,7 @@ public class PackageServiceTests
         Assert.Multiple(() =>
         {
             // Absent from the catalog ranks as a null version, which sorts first ascending.
-            Assert.Equal(new[] { "ver-missing", "ver-b", "ver-a", "ver-c" },
+            Assert.Equal(["ver-missing", "ver-b", "ver-a", "ver-c"],
                 page.Items.Select(item => item.Name), StringComparer.Ordinal);
             Assert.Null(page.Items[0].Version);
         });
@@ -588,9 +588,9 @@ public class PackageServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.Equal(new[] { "s-b", "s-a" }, before.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(new[] { "s-b", "s-a" }, stale.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(new[] { "s-a", "s-b", "s-c" }, healed.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["s-b", "s-a"], before.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["s-b", "s-a"], stale.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["s-a", "s-b", "s-c"], healed.Items.Select(item => item.Name), StringComparer.Ordinal);
         });
     }
 
@@ -671,8 +671,8 @@ public class PackageServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.Equal(new[] { "g-a" }, warmed.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(new[] { "g-a", "g-b" }, afterWrite.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["g-a"], warmed.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["g-a", "g-b"], afterWrite.Items.Select(item => item.Name), StringComparer.Ordinal);
         });
     }
 
@@ -712,10 +712,10 @@ public class PackageServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.Equal(new[] { "m-a" }, initial.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(new[] { "m-a", "m-b" }, afterSeed.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["m-a"], initial.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["m-a", "m-b"], afterSeed.Items.Select(item => item.Name), StringComparer.Ordinal);
             Assert.Equal(2, afterSeed.TotalItems);
-            Assert.Equal(new[] { "m-b" }, afterDelete.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["m-b"], afterDelete.Items.Select(item => item.Name), StringComparer.Ordinal);
             Assert.Equal(1, afterDelete.TotalItems);
         });
     }
@@ -752,9 +752,9 @@ public class PackageServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.Equal(new[] { "r-a" }, stale.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(new[] { "r-a" }, staleNext.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(new[] { "r-a", "r-b", "r-c" }, healed.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["r-a"], stale.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["r-a"], staleNext.Items.Select(item => item.Name), StringComparer.Ordinal);
+            Assert.Equal(["r-a", "r-b", "r-c"], healed.Items.Select(item => item.Name), StringComparer.Ordinal);
             Assert.Equal(3, healed.TotalItems);
         });
     }
@@ -788,7 +788,7 @@ public class PackageServiceTests
         }
 
         // Every page is a slice of the same tied-key ranking: name ascending on the tie-break.
-        Assert.Equal(new[] { "t-a", "t-b", "t-c", "t-d", "t-e", "t-f", "t-g" }, names, StringComparer.Ordinal);
+        Assert.Equal(["t-a", "t-b", "t-c", "t-d", "t-e", "t-f", "t-g"], names, StringComparer.Ordinal);
     }
 
     [Fact]
@@ -902,7 +902,7 @@ public class PackageServiceTests
 
     private sealed class ThrowOnceOnDeleteRepository(IPackageRepository inner) : IPackageRepository
     {
-        public bool HasThrown { get; private set; }
+        private bool HasThrown { get; set; }
 
         public Task<IReadOnlyList<string>> ListAsync(CancellationToken ct = default)
         {

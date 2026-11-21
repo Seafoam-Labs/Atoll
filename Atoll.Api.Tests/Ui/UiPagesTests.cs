@@ -153,7 +153,7 @@ public sealed partial class UiPagesTests : IDisposable
             // The embedded reset control has to stay type="button", and Search has to remain the
             // form's only submit control, or clicking it would navigate for real as well.
             Assert.Contains("<button type=\"button\"", form, StringComparison.Ordinal);
-            Assert.Equal(2, form.Split("type=\"submit\"", StringSplitOptions.None).Length);
+            Assert.Equal(2, form.Split("type=\"submit\"").Length);
         });
     }
 
@@ -326,7 +326,7 @@ public sealed partial class UiPagesTests : IDisposable
         Assert.Multiple(() =>
         {
             Assert.Contains(">orphan</span>", body, StringComparison.Ordinal);
-            Assert.Equal(3, body.Split(">orphan</span>", StringSplitOptions.None).Length);
+            Assert.Equal(3, body.Split(">orphan</span>").Length);
             Assert.DoesNotContain("maintained by alice", body, StringComparison.Ordinal);
         });
     }

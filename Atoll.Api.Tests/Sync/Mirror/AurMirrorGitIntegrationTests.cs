@@ -91,7 +91,7 @@ public sealed class AurMirrorGitIntegrationTests : IDisposable
         [
             0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0xFF, 0xFE, 0x80, 0x42
         ];
-        byte[] utf8Bom = [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes("pkgname=bom\n")];
+        byte[] utf8Bom = [0xEF, 0xBB, 0xBF, .. "pkgname=bom\n"u8];
         byte[] utf16Le = [0xFF, 0xFE, .. Encoding.Unicode.GetBytes("pkgname=utf16\n")];
         byte[] empty = [];
 

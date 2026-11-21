@@ -562,12 +562,12 @@ public class PkgBuildSecurityScannerTests
     {
         // The scanner receives the stored raw bytes, so magic detection runs on the real
         // on-disk content rather than a UTF-8-decoded string.
-        byte[] elf = [0x7F, 0x45, 0x4C, 0x46, .. Encoding.UTF8.GetBytes("payload")];
+        byte[] elf = [0x7F, 0x45, 0x4C, 0x46, .. "payload"u8];
 
         var result = ScanFiles(
             ("tool", elf),
-            ("data.bin", Encoding.UTF8.GetBytes("abc\0def")),
-            ("script.sh", Encoding.UTF8.GetBytes("#!/bin/sh\necho ok\n")));
+            ("data.bin", "abc\0def"u8.ToArray()),
+            ("script.sh", "#!/bin/sh\necho ok\n"u8.ToArray()));
 
         var findings = result.Findings.Where(f => string.Equals(f.RuleId, "local-binary", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, findings.Count);
@@ -697,7 +697,7 @@ public class PkgBuildSecurityScannerTests
 
         var result = ScanFiles(
             ("icon64.png", png),
-            ("PKGBUILD", Encoding.UTF8.GetBytes("pkgname=burpsuite\n")));
+            ("PKGBUILD", "pkgname=burpsuite\n"u8.ToArray()));
 
         var finding = result.Findings.Single(f => string.Equals(f.RuleId, "local-binary", StringComparison.Ordinal));
         Assert.Equal(FindingSeverity.Medium, finding.Severity);
@@ -749,7 +749,7 @@ public class PkgBuildSecurityScannerTests
             ("equicord.sh", "#!/bin/sh\nexec /usr/bin/equicord \"$@\"\n"u8.ToArray()),
             ("PKGBUILD", "pkgname=equicord-openasar\npkgver=1.0\nsource=('equicord.png' 'equicord.sh')\nsha256sums=('SKIP' 'SKIP')\n"u8.ToArray()));
 
-        var finding = Assert.Single(result.Findings.Where(f => string.Equals(f.File, "equicord.png", StringComparison.Ordinal)));
+        var finding = Assert.Single(result.Findings, f => string.Equals(f.File, "equicord.png", StringComparison.Ordinal));
         Assert.Equal("local-binary", finding.RuleId);
         Assert.Equal(FindingSeverity.Medium, finding.Severity);
         Assert.Equal("equicord.png", finding.Snippet);

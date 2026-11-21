@@ -79,7 +79,7 @@ public class DirectPackageSeederTests
         var persisted = await repo.GetRevisionAsync("libfoo", (await repo.GetHeadAsync("libfoo", TestContext.Current.CancellationToken))!.HeadRevisionId, TestContext.Current.CancellationToken);
         Assert.Multiple(() =>
         {
-            Assert.Equal(new[] { "foo" }, source.FetchedBases, StringComparer.Ordinal);
+            Assert.Equal(["foo"], source.FetchedBases, StringComparer.Ordinal);
             Assert.Equivalent(BaseFiles.Keys, persisted!.Files.Keys, strict: true);
         });
     }
@@ -95,7 +95,7 @@ public class DirectPackageSeederTests
 
         Assert.Multiple(() =>
         {
-            Assert.Equal(new[] { "shelly" }, source.FetchedBases, StringComparer.Ordinal);
+            Assert.Equal(["shelly"], source.FetchedBases, StringComparer.Ordinal);
             Assert.Equal(1, packageCount);
         });
     }

@@ -51,7 +51,7 @@ public class BulkSeedPlanTests
     {
         var targets = BulkSeedPlan.BuildPkgBaseTargets(["zeta", "alpha", "beta"], _ => "shared");
 
-        Assert.Equal(new[] { "zeta", "alpha", "beta" }, targets["shared"]);
+        Assert.Equal(["zeta", "alpha", "beta"], targets["shared"]);
     }
 
     [Fact]
@@ -74,9 +74,9 @@ public class BulkSeedPlanTests
         Assert.Multiple(() =>
         {
             Assert.Equal(3, batch.Count);
-            Assert.Equal(new[] { 0, 1, 2 }, batch[0]);
-            Assert.Equal(new[] { 3, 4, 5 }, batch[1]);
-            Assert.Equal(new[] { 6 }, batch[2]);
+            Assert.Equal([0, 1, 2], batch[0]);
+            Assert.Equal([3, 4, 5], batch[1]);
+            Assert.Equal([6], batch[2]);
         });
     }
 
@@ -95,7 +95,7 @@ public class BulkSeedPlanTests
 
         Assert.Multiple(() =>
         {
-            Assert.Equal(new[] { 1, 2 }, Assert.Single(batch));
+            Assert.Equal([1, 2], Assert.Single(batch));
         });
     }
 

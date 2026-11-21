@@ -332,7 +332,7 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
         }
 
         // Exercises the query shape used by MongoPackageRepository.ListAsync.
-        var explain = await _client.GetDatabase(_database).RunCommandAsync<BsonDocument>(new BsonDocumentCommand<BsonDocument>(new BsonDocument
+        var explain = await _client.GetDatabase(_database).RunCommandAsync(new BsonDocumentCommand<BsonDocument>(new BsonDocument
             {
                 {
                     "explain", new BsonDocument
@@ -405,8 +405,8 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
                 ["rev-10", "rev-9", "rev-8", "rev-7", "rev-6"],
                 head.Revisions.Select(r => r.RevisionId), StringComparer.Ordinal);
             Assert.Equal(maxRevisions, revisionDocCount);
-            Assert.All(retained, item => Assert.NotNull(item));
-            Assert.All(evicted, item => Assert.Null(item));
+            Assert.All(retained, Assert.NotNull);
+            Assert.All(evicted, Assert.Null);
         });
     }
 
@@ -476,7 +476,7 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
             Assert.Null(evictedFirst);
             Assert.Null(evictedSecond);
             Assert.NotNull(retainedOldest);
-            Assert.Equal(1, untouched!.Revisions.Count);
+            Assert.Single(untouched!.Revisions);
         });
     }
 

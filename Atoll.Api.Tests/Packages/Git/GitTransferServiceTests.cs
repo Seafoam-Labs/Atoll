@@ -219,7 +219,7 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
             await packages.SeedFilesAsync("shelly", SampleFiles);
             await security.MarkHeadVerifiedAsync("shelly");
 
-            using var input = new MemoryStream(Encoding.ASCII.GetBytes("0000"));
+            using var input = new MemoryStream("0000"u8.ToArray());
             using var output = new MemoryStream();
 
             var result = await git.UploadPackAsync("shelly", input, output, CancellationToken.None);

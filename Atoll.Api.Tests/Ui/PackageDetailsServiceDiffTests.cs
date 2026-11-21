@@ -402,14 +402,14 @@ public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
         await SeedAsync("rev-1", Files("pkgname=one\n"), SecurityStatus.Flagged);
         await AppendAsync("rev-2", Files("pkgname=two\n"));
         await _securityRepository.ScanRevisionAsync(Name, "rev-2", SecurityStatus.Flagged,
-            [new SecurityFinding("evil-curl", FindingSeverity.High, "pipes curl into sh", "", "PKGBUILD")]);
+            new SecurityFinding("evil-curl", FindingSeverity.High, "pipes curl into sh", "", "PKGBUILD"));
 
         var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current.CancellationToken);
 
         Assert.NotNull(diff);
         // Same posture as the Files tab: a flagged revision is still inspectable in the UI.
         Assert.False(diff.Access.Allowed);
-        Assert.Equal(1, diff.Files.Count);
+        Assert.Single(diff.Files);
     }
 
     private static PackageFile File(string content) => PackageFileFactory.FromText(content);

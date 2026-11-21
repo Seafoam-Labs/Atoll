@@ -165,17 +165,17 @@ internal sealed class InMemoryPackageRepository : IPackageRepository
             // reappear and its document may already exist.
             _revisions[revision.Id] = revision;
 
-            var revisions = new List<PackageRevisionDocument>
-            {
+            List<PackageRevisionDocument> revisions =
+            [
                 new()
                 {
                     RevisionId = revision.RevisionId,
                     CreatedAt = revision.CreatedAt,
                     Author = revision.Author,
                     Message = revision.Message
-                }
-            };
-            revisions.AddRange(existing.Revisions);
+                },
+                .. existing.Revisions
+            ];
             var retained = revisions.Take(maxRevisions).ToList();
 
             // Mirrors MongoPackageRepository: delete revision documents that no longer appear

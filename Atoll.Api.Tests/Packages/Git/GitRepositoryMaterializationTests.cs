@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using Atoll.Api.Services.Catalog.Indexing;
 using Atoll.Api.Services.Packages;
 using Atoll.Api.Services.Git;
@@ -159,7 +158,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
             byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01, 0xFF];
             var files = new Dictionary<string, byte[]>(StringComparer.Ordinal)
             {
-                ["PKGBUILD"] = Encoding.UTF8.GetBytes("pkgname=shelly\n"),
+                ["PKGBUILD"] = "pkgname=shelly\n"u8.ToArray(),
                 ["icon64.png"] = png
             };
 
@@ -196,9 +195,9 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         {
             var files = new Dictionary<string, byte[]>(StringComparer.Ordinal)
             {
-                ["script"] = Encoding.UTF8.GetBytes("#!/bin/sh\n"),
-                ["bom-script"] = Encoding.UTF8.GetBytes("\uFEFF#!/bin/sh\n"),
-                ["helper.sh"] = Encoding.UTF8.GetBytes("echo hi\n")
+                ["script"] = "#!/bin/sh\n"u8.ToArray(),
+                ["bom-script"] = "\uFEFF#!/bin/sh\n"u8.ToArray(),
+                ["helper.sh"] = "echo hi\n"u8.ToArray()
             };
 
             await service.SeedFilesAsync("shelly", files);
