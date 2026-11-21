@@ -8,59 +8,59 @@ public sealed class AurPackageMetadataDocument
 {
     [BsonId]
     [BsonRepresentation(BsonType.String)]
-    public string Id { get; set; } = null!;
+    public string Id { get; init; } = null!;
 
-    [BsonElement("aur_id")] public long AurId { get; set; }
+    [BsonElement("aur_id")] public long AurId { get; init; }
 
-    [BsonElement("name")] public string Name { get; set; } = null!;
+    [BsonElement("name")] public string Name { get; init; } = null!;
 
-    [BsonElement("package_base_id")] public long PackageBaseId { get; set; }
+    [BsonElement("package_base_id")] public long PackageBaseId { get; init; }
 
-    [BsonElement("package_base")] public string PackageBase { get; set; } = null!;
+    [BsonElement("package_base")] public string PackageBase { get; init; } = null!;
 
-    [BsonElement("version")] public string Version { get; set; } = null!;
+    [BsonElement("version")] public string Version { get; init; } = null!;
 
-    [BsonElement("description")] public string Description { get; set; } = null!;
+    [BsonElement("description")] public string Description { get; init; } = null!;
 
-    [BsonElement("url")] public string? Url { get; set; }
+    [BsonElement("url")] public string? Url { get; init; }
 
-    [BsonElement("num_votes")] public long NumVotes { get; set; }
+    [BsonElement("num_votes")] public long NumVotes { get; init; }
 
-    [BsonElement("popularity")] public double Popularity { get; set; }
+    [BsonElement("popularity")] public double Popularity { get; init; }
 
-    [BsonElement("out_of_date")] public long? OutOfDate { get; set; }
+    [BsonElement("out_of_date")] public long? OutOfDate { get; init; }
 
-    [BsonElement("maintainer")] public string? Maintainer { get; set; }
+    [BsonElement("maintainer")] public string? Maintainer { get; init; }
 
-    [BsonElement("submitter")] public string? Submitter { get; set; }
+    [BsonElement("submitter")] public string? Submitter { get; init; }
 
-    [BsonElement("first_submitted")] public long FirstSubmitted { get; set; }
+    [BsonElement("first_submitted")] public long FirstSubmitted { get; init; }
 
-    [BsonElement("last_modified")] public long LastModified { get; set; }
+    [BsonElement("last_modified")] public long LastModified { get; init; }
 
-    [BsonElement("url_path")] public string UrlPath { get; set; } = null!;
+    [BsonElement("url_path")] public string UrlPath { get; init; } = null!;
 
-    [BsonElement("depends")] public string[] Depends { get; set; } = null!;
+    [BsonElement("depends")] public string[] Depends { get; init; } = null!;
 
-    [BsonElement("make_depends")] public string[] MakeDepends { get; set; } = null!;
+    [BsonElement("make_depends")] public string[] MakeDepends { get; init; } = null!;
 
-    [BsonElement("opt_depends")] public string[] OptDepends { get; set; } = null!;
+    [BsonElement("opt_depends")] public string[] OptDepends { get; init; } = null!;
 
-    [BsonElement("conflicts")] public string[] Conflicts { get; set; } = null!;
+    [BsonElement("conflicts")] public string[] Conflicts { get; init; } = null!;
 
-    [BsonElement("provides")] public string[] Provides { get; set; } = null!;
+    [BsonElement("provides")] public string[] Provides { get; init; } = null!;
 
-    [BsonElement("license")] public string[] License { get; set; } = null!;
+    [BsonElement("license")] public string[] License { get; init; } = null!;
 
-    [BsonElement("keywords")] public string[] Keywords { get; set; } = null!;
+    [BsonElement("keywords")] public string[] Keywords { get; init; } = null!;
 
-    [BsonElement("co_maintainers")] public string[] CoMaintainers { get; set; } = null!;
+    [BsonElement("co_maintainers")] public string[] CoMaintainers { get; init; } = null!;
 
-    [BsonElement("check_depends")] public string[] CheckDepends { get; set; } = [];
+    [BsonElement("check_depends")] public string[] CheckDepends { get; init; } = [];
 
-    [BsonElement("groups")] public string[] Groups { get; set; } = [];
+    [BsonElement("groups")] public string[] Groups { get; init; } = [];
 
-    [BsonElement("replaces")] public string[] Replaces { get; set; } = [];
+    [BsonElement("replaces")] public string[] Replaces { get; init; } = [];
 
     public AurPackageMetadata ToMetadata()
     {
