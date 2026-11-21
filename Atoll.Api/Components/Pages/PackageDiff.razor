@@ -49,7 +49,7 @@ else
                     @foreach (var row in rows)
                     {
                         <option value="@row.Sha" selected="@(string.Equals(row.Sha, _diff.FromRevisionId, StringComparison.Ordinal))">
-                            @row.Date.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC · @UiFormatting.Truncate(row.Sha)
+                            @row.Date.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC · @UiFormatting.Truncate(row.Sha)
                         </option>
                     }
                 </select>
@@ -60,7 +60,7 @@ else
                     @foreach (var row in rows)
                     {
                         <option value="@row.Sha" selected="@(string.Equals(row.Sha, _diff.ToRevisionId, StringComparison.Ordinal))">
-                            @row.Date.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC · @UiFormatting.Truncate(row.Sha)
+                            @row.Date.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC · @UiFormatting.Truncate(row.Sha)
                         </option>
                     }
                 </select>

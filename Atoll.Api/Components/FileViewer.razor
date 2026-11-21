@@ -151,8 +151,6 @@ else
         if (LanguagesByFileName.TryGetValue(fileName, out var byName))
             return byName;
 
-        return LanguagesByExtension.TryGetValue(Path.GetExtension(fileName), out var byExtension)
-            ? byExtension
-            : null;
+        return LanguagesByExtension.GetValueOrDefault(Path.GetExtension(fileName));
     }
 }

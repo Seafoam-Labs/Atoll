@@ -99,7 +99,7 @@
             if (_directoriesByName.TryGetValue(directoryName, out var existing))
                 return existing;
 
-            var node = new TreeNode(directoryName, directoryPath, true, 0);
+            var node = new TreeNode(directoryName, directoryPath);
             _directoriesByName[directoryName] = node;
             Directories.Add(node);
             return node;

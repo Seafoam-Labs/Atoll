@@ -92,11 +92,11 @@
         var loaded = IndexUpdater.GetStatus().LastLoadedFromCacheUtc;
         @if (refreshed is not null)
         {
-            <span class="text-ink-faint"> · index refreshed @refreshed.Value.ToString("yyyy-MM-dd HH:mm") UTC</span>
+            <span class="text-ink-faint"> · index refreshed @refreshed.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC</span>
         }
         else if (loaded is not null)
         {
-            <span class="text-ink-faint"> · index loaded from cache @loaded.Value.ToString("yyyy-MM-dd HH:mm") UTC, refresh pending</span>
+            <span class="text-ink-faint"> · index loaded from cache @loaded.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC, refresh pending</span>
         }
         else
         {
@@ -224,7 +224,7 @@ else if (_result is not null)
                                 <td class="hidden whitespace-nowrap font-mono md:table-cell">@package.Version</td>
                                 <td>@package.Description</td>
                                 <td class="hidden whitespace-nowrap font-mono sm:table-cell">@package.NumVotes</td>
-                                <td class="hidden whitespace-nowrap font-mono lg:table-cell">@package.Popularity.ToString("0.000000")</td>
+                                <td class="hidden whitespace-nowrap font-mono lg:table-cell">@package.Popularity.ToString("0.000000", CultureInfo.InvariantCulture)</td>
                                 <td class="hidden whitespace-nowrap font-mono text-[13px] md:table-cell">@UiFormatting.FormatUnix(package.LastModified)</td>
                             </tr>
                         }

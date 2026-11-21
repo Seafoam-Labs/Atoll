@@ -50,7 +50,6 @@ public sealed record PackageFileEntry(string Path, long Size);
 ///     fetch the tree without the content, hence the combined view instead of separate tree/content calls.
 /// </summary>
 public sealed record PackageFilesView(
-    string PackageName,
     string RevisionId,
     bool IsHead,
     bool RevisionFellBack,
@@ -87,7 +86,6 @@ public sealed record DiffFileView(
 ///     rebuildable bare-repo cache or its synthesized commit SHAs.
 /// </summary>
 public sealed record PackageDiffView(
-    string PackageName,
     string FromRevisionId,
     string ToRevisionId,
     bool FromFellBack,
@@ -205,7 +203,7 @@ public sealed class PackageDetailsService(
         var head = await packageRepository.GetHeadAsync(name, ct);
         if (head is null)
             return new PackageFilesView(
-                name, string.Empty, false, false, SecurityAccessResult.Allow(),
+                string.Empty, false, false, SecurityAccessResult.Allow(),
                 [], false, 0, null, null, 0, false, false, false);
 
         var (revisionId, fellBack) = ResolveRevision(head, requestedRevisionId);
@@ -218,7 +216,7 @@ public sealed class PackageDetailsService(
         var revision = await packageRepository.GetRevisionAsync(name, revisionId, ct);
         if (revision is null || revision.Files.Count == 0)
             return new PackageFilesView(
-                name, revisionId, isHead, fellBack, access,
+                revisionId, isHead, fellBack, access,
                 [], false, 0, null, null, 0, false, false, false);
 
         var entries = revision.Files
@@ -262,7 +260,7 @@ public sealed class PackageDetailsService(
         }
 
         return new PackageFilesView(
-            name, revisionId, isHead, fellBack, access,
+            revisionId, isHead, fellBack, access,
             entries, entriesTruncated, revision.Files.Count,
             path, content, contentBytes, isBinary, isTruncated, fileNotFound);
     }
@@ -296,7 +294,7 @@ public sealed class PackageDetailsService(
 
         var head = await packageRepository.GetHeadAsync(name, ct);
         if (head is null)
-            return EmptyDiff(name);
+            return EmptyDiff();
 
         var (toId, toFellBack) = ResolveRevision(head, to);
         var (fromId, fromFellBack) = ResolveBase(head, from, toId);
@@ -307,7 +305,7 @@ public sealed class PackageDetailsService(
         // Strictly the same resolved revision: no content to compare, so the differ is never reached.
         if (fromId.Length != 0 && string.Equals(fromId, toId, StringComparison.Ordinal))
             return new PackageDiffView(
-                name, fromId, toId, fromFellBack, toFellBack, access, [], 0, false, true, false);
+                fromId, toId, fromFellBack, toFellBack, access, [], 0, false, true, false);
 
         // A missing content document (pruned, or never stored) means that side contributes no files.
         var oldFiles = fromId.Length == 0
@@ -381,12 +379,12 @@ public sealed class PackageDetailsService(
         files = [.. files.Select(file => file with { UnifiedDiff = chunks.GetValueOrDefault(file.Path) })];
 
         return new PackageDiffView(
-            name, fromId, toId, fromFellBack, toFellBack, access, files,
+            fromId, toId, fromFellBack, toFellBack, access, files,
             changedFileCount, changedTruncated || totalTruncated, false, unavailable);
     }
 
-    private static PackageDiffView EmptyDiff(string name) =>
-        new(name, string.Empty, string.Empty, false, false, SecurityAccessResult.Allow(),
+    private static PackageDiffView EmptyDiff() =>
+        new(string.Empty, string.Empty, false, false, SecurityAccessResult.Allow(),
             [], 0, false, false, false);
 
     private static (string RevisionId, bool FellBack) ResolveRevision(PackageDocument head, string? requested)

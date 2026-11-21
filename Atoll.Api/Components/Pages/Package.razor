@@ -71,7 +71,7 @@ else
                 }
                 <div><dt>Submitter</dt><dd>@(meta.Submitter ?? "-")</dd></div>
                 <div><dt>Votes</dt><dd class="font-mono">@meta.NumVotes</dd></div>
-                <div><dt>Popularity</dt><dd class="font-mono">@meta.Popularity.ToString("0.000000")</dd></div>
+                <div><dt>Popularity</dt><dd class="font-mono">@meta.Popularity.ToString("0.000000", CultureInfo.InvariantCulture)</dd></div>
                 <div><dt>First submitted</dt><dd class="font-mono">@UiFormatting.FormatUnix(meta.FirstSubmitted, "yyyy-MM-dd HH:mm")</dd></div>
                 <div><dt>Last modified</dt><dd class="font-mono">@UiFormatting.FormatUnix(meta.LastModified, "yyyy-MM-dd HH:mm")</dd></div>
                 <div><dt>Out-of-date</dt><dd class="font-mono">@(meta.OutOfDate is null ? "no" : UiFormatting.FormatUnix(meta.OutOfDate.Value, "yyyy-MM-dd HH:mm"))</dd></div>
@@ -108,7 +108,7 @@ else
                             <span>
                                 revision <code>@UiFormatting.Truncate(_details.SelectedRevisionId)</code>@(_details.SelectedIsHead ? "" : " (not head)")
                             </span>
-                            <span>scanned @(selectedScan.ScannedAt?.UtcDateTime.ToString("yyyy-MM-dd HH:mm") ?? "not yet") UTC</span>
+                            <span>scanned @(selectedScan.ScannedAt?.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "not yet") UTC</span>
                             <span>findings @UiFormatting.SeverityCountSummary(selectedScan.Findings)</span>
                         </div>
                     </div>
@@ -147,7 +147,7 @@ else
                                     }
                                 </td>
                                 <td><span class="badge @UiFormatting.BadgeClass(scan.Status)">@scan.Status.ToString().ToLowerInvariant()</span></td>
-                                <td class="font-mono text-[13px] max-sm:hidden">@(scan.ScannedAt?.UtcDateTime.ToString("yyyy-MM-dd HH:mm") ?? "-")</td>
+                                <td class="font-mono text-[13px] max-sm:hidden">@(scan.ScannedAt?.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "-")</td>
                                 <td class="font-mono">@scan.Findings.Count</td>
                             </tr>
                         }

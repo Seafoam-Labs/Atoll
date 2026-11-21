@@ -23,7 +23,7 @@
                     <p class="rev-message">@rev.Message</p>
                 }
                 <div class="rev-meta">
-                    <time datetime="@rev.Date.ToString("yyyy-MM-ddTHH:mm:ssK")">@rev.Date.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</time>
+                    <time datetime="@rev.Date.ToString("yyyy-MM-ddTHH:mm:ssK", CultureInfo.InvariantCulture)">@rev.Date.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) UTC</time>
                     <svg viewBox="0 0 2 2" class="size-0.5 fill-current flex-none" aria-hidden="true">
                         <circle r="1" cx="1" cy="1"/>
                     </svg>
