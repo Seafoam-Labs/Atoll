@@ -34,7 +34,10 @@ public static class OpenApiRouteHandlerBuilderExtensions
             }
 
             var response = operation.Responses![statusCode.ToString(CultureInfo.InvariantCulture)];
-            response.Content!["application/json"] = new OpenApiMediaType
+            // v3 made IOpenApiMediaType.Schema read-only, so replace the media type; the copy
+            // constructor keeps whatever else the generator attached (examples, extensions).
+            var mediaType = response.Content!["application/json"];
+            response.Content["application/json"] = new OpenApiMediaType(mediaType as OpenApiMediaType)
             {
                 Schema = new OpenApiSchema { OneOf = [firstSchema, secondSchema] }
             };
