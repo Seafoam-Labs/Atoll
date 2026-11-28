@@ -15,7 +15,7 @@ namespace Atoll.Api.Tests.Catalog;
 ///
 /// Log-only: output goes to <see cref="ITestOutputHelper"/>, which <c>dotnet test</c> hides. Read the
 /// numbers by running the MTP executable directly:
-/// <c>./Atoll.Api.Tests/bin/Release/net10.0/Atoll.Api.Tests -showLiveOutput -noLogo -class "Atoll.Api.Tests.Catalog.PackageSearchRelevancePerfTests"</c>.
+/// <c>./Atoll.Api.Tests/bin/Release/net11.0/Atoll.Api.Tests -showLiveOutput -noLogo -class "Atoll.Api.Tests.Catalog.PackageSearchRelevancePerfTests"</c>.
 /// Run it that way for the allocation columns too: <see cref="GC.GetTotalAllocatedBytes"/> is
 /// process-wide, so classes the runner executes in parallel inflate them.
 /// Assertions are shape/sanity checks, not timing gates, so this stays in the normal fast tier.

@@ -98,7 +98,7 @@ standalone MTP executable, selecting the class with `-class`:
 
 ```sh
 dotnet build Atoll.Api.Tests/Atoll.Api.Tests.csproj -c Release -p:SkipTailwind=true
-./Atoll.Api.Tests/bin/Release/net10.0/Atoll.Api.Tests -showLiveOutput -noLogo \
+./Atoll.Api.Tests/bin/Release/net11.0/Atoll.Api.Tests -showLiveOutput -noLogo \
   -class "Atoll.Api.Tests.Catalog.PackageSearchRelevancePerfTests"
 ```
 

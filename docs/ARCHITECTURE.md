@@ -34,7 +34,7 @@ history, provides fast in-memory search, and exposes each package as a cloneable
 
 | Layer | Technology | Rationale |
 | --- | --- | --- |
-| Runtime | .NET 10 | Current LTS runtime with built-in async primitives |
+| Runtime | .NET 11 | Current STS runtime with built-in async primitives |
 | Framework | ASP.NET Core Minimal API | Low-overhead routing; no controller boilerplate needed |
 | Web UI | Blazor (Interactive Server + SSR) + Tailwind CSS v4 | Built-in web interface for catalog search, file inspection, and status dashboard |
 | Database | MongoDB 8 (via MongoDB.Driver) | Flexible document model suits package metadata + per-revision content documents |

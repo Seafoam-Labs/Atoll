@@ -199,6 +199,20 @@ at 1 GB the startup parse and the catalog sort OOM. The Terraform `memory` defau
 the benchmark stack's 2G API limit are this floor, not tuning headroom; RAM above it does not buy
 request capacity.
 
+## Background workers and failure policy
+
+Sync, refresh, security scanning, and revision compaction run as `BackgroundService`s. Each loop catches
+and logs per-item and per-cycle failures, so one bad package or one failed fetch cannot end it. Startup
+does not: `MongoAurMetadataRepository` drops the legacy batch layout from its constructor, and
+`PackageIndexWorker`'s cached-index load and `PackageSecurityWorker`'s requeue and backfill queries run
+unguarded, so an unreachable DocumentDB fails the process instead of leaving a task that serves traffic
+with permanently dead maintenance work.
+
+A failure that escapes a worker stops the host either way; .NET 11 additionally surfaces the exception
+and exits non-zero instead of reporting success, so ECS records a failed task and backs off. That is
+the intended policy, and it is what backs the `atoll-api-tasks-running` alarm. Add a top-level catch
+only for a worker whose failure is genuinely survivable, never as a blanket rule.
+
 ## Storage: Amazon DocumentDB
 
 The production store is a DocumentDB cluster (`terraform/docdb.tf`):

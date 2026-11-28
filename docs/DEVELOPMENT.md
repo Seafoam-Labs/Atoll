@@ -9,7 +9,7 @@ details, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 | Tool | Required? | Notes |
 | --- | --- | --- |
-| .NET SDK 10 | Always | `net10.0`; required to build and run |
+| .NET SDK 11 | Always | `net11.0`; required to build and run |
 | `git` | Always | the app shells out to `git upload-pack`; must be `git` on `PATH` |
 | Tailwind CSS v4 CLI | To build CSS | standalone binary; v4 is used, see below |
 | Docker / Docker Compose | For the bundled stack | MongoDB + the observability stack |

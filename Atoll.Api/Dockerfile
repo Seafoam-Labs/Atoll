@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
 WORKDIR /app
 # .NET on Linux validates TLS against the OS trust store; tlsCAFile alone
 # leaves the DocumentDB chain untrusted (PartialChain), so the RDS CA bundle
@@ -13,7 +13,7 @@ USER $APP_UID
 EXPOSE 8080
 EXPOSE 8081
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 ARG BUILD_CONFIGURATION=Release
 ARG TAILWIND_VERSION=4.3.3
 # TARGETARCH is provided by BuildKit: amd64 for x86 runners, arm64 for the

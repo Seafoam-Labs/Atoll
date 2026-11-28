@@ -151,7 +151,7 @@ dotnet_diagnostic.CA1716.severity = error
 # must never appear, and a constant format string gets a pre-parsed CompositeFormat.
 # CA3075 is deliberately absent: its analyzer (Microsoft.NetFramework.Analyzers) skips any
 # compilation whose System.String does not come from mscorlib, so it can never report on a
-# net10.0 target, and an error entry would enforce nothing.
+# net11.0 target, and an error entry would enforce nothing.
 dotnet_diagnostic.CA1863.severity = error
 dotnet_diagnostic.CA5350.severity = error
 dotnet_diagnostic.CA5351.severity = error

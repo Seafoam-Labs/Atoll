@@ -117,8 +117,8 @@ public class PackageRevisionCompactionWorkerTests
         var worker = CreateWorker(repo, maxRevisions: 5);
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        // .NET 10 runs ExecuteAsync on the thread pool, so StartAsync returns before the pass runs;
-        // awaiting the task keeps StopAsync from cancelling it before it trims.
+        // ExecuteAsync starts on the calling thread and would keep running past StartAsync at its
+        // first incomplete await; awaiting the task keeps StopAsync from cancelling it before it trims.
         await worker.ExecuteTask!;
         await worker.StopAsync(TestContext.Current.CancellationToken);
 
