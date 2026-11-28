@@ -36,7 +36,7 @@ public sealed class OpenApiEndpointsTests : IDisposable
         Assert.Multiple(() =>
         {
             Assert.True(root.TryGetProperty("openapi", out var version));
-            Assert.StartsWith("3.", version.GetString(), StringComparison.Ordinal);
+            Assert.Equal("3.2.0", version.GetString());
 
             var paths = root.GetProperty("paths");
             Assert.True(paths.TryGetProperty("/v1/search", out _));
