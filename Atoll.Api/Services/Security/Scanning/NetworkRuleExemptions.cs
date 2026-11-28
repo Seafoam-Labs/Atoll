@@ -16,7 +16,7 @@ internal static class NetworkRuleExemptions
         var sourceEnd = string.Equals(rule.Definition.Id, SecurityFindingRules.NetworkToShell.Id, StringComparison.Ordinal)
             ? match.Groups[2].Index + match.Groups[2].Length
             : match.Groups[1].Index + match.Groups[1].Length;
-        return match.Index + match.Value.IndexOf('|', sourceEnd - match.Index);
+        return match.Index + match.Value.IndexOf('|', sourceEnd - match.Index, StringComparison.Ordinal);
     }
 
     /// <summary>

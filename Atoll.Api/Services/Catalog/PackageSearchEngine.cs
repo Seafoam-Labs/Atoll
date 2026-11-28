@@ -62,7 +62,7 @@ public sealed class PackageSearchEngine(PackageIndexStore store)
 
             if (intersection is null)
             {
-                intersection = [.. packageNames];
+                intersection = new HashSet<string>(packageNames, StringComparer.Ordinal);
                 continue;
             }
 

@@ -36,7 +36,8 @@ public static class Endpoints
         [FromQuery(Name = "query")] SearchQuery? query,
         [FromQuery(Name = "by")] ByQuery? by)
     {
-        var queryValues = query?.Query.ToHashSet(StringComparer.Ordinal) ?? [];
+        HashSet<string> queryValues =
+            query?.Query.ToHashSet(StringComparer.Ordinal) ?? new(StringComparer.Ordinal);
         var byValue = by?.By ?? By.Name;
 
         return byValue switch
@@ -124,15 +125,20 @@ public static class Endpoints
         var pageNumber = page ?? 1;
         var limitNumber = limit ?? PackageService.DefaultIndexPageLimit;
 
-        Dictionary<string, string[]>? errors = null;
-        if (pageNumber < 1)
-            (errors ??= [])["page"] = ["Must be >= 1."];
+        var pageError = pageNumber < 1 ? "Must be >= 1." : null;
+        var limitError = limitNumber is < 1 or > PackageService.MaxIndexPageLimit
+            ? $"Must be between 1 and {PackageService.MaxIndexPageLimit}."
+            : null;
 
-        if (limitNumber is < 1 or > PackageService.MaxIndexPageLimit)
-            (errors ??= [])["limit"] = [$"Must be between 1 and {PackageService.MaxIndexPageLimit}."];
-
-        if (errors is not null)
+        if (pageError is not null || limitError is not null)
+        {
+            Dictionary<string, string[]> errors = new(StringComparer.Ordinal);
+            if (pageError is not null)
+                errors["page"] = [pageError];
+            if (limitError is not null)
+                errors["limit"] = [limitError];
             return TypedResults.ValidationProblem(errors);
+        }
 
         return TypedResults.Ok(await packageService.GetIndexPageAsync(
             pageNumber, limitNumber, sortBy?.SortBy ?? PackageIndexSortBy.Name, order?.Order, ct));

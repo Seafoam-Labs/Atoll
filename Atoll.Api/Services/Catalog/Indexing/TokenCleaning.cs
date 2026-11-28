@@ -23,8 +23,8 @@ public static partial class TokenCleaning
 {
     private const int MinimumTokenLength = 3;
 
-    private static readonly HashSet<string> IgnoredTerms =
-    [
+    private static readonly HashSet<string> IgnoredTerms = new(StringComparer.Ordinal)
+    {
         // Articles, conjunctions, prepositions
         "for", "and", "the", "with", "from", "that", "this", "not", "into", "all",
         "but", "out", "how", "each", "than", "too", "now", "off", "per",
@@ -36,13 +36,13 @@ public static partial class TokenCleaning
         "yet", "many", "also", "most", "lets", "just", "has", "had", "was", "did",
         "get", "got", "use", "using", "used", "make", "made", "run", "set", "put",
         "try", "see", "say", "add", "new", "own", "way", "will", "may"
-    ];
+    };
 
     /// <summary>
     ///     Short identifiers below <see cref="MinimumTokenLength" /> that are
     ///     meaningful for search.
     /// </summary>
-    private static readonly HashSet<string> AllowedShortTerms = ["i3", "xz", "7z"];
+    private static readonly HashSet<string> AllowedShortTerms = new(StringComparer.Ordinal) { "i3", "xz", "7z" };
 
     /// <summary>
     ///     Splits on punctuation/symbols/brackets.

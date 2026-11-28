@@ -62,7 +62,7 @@ public class DirectSeedWorkerTests
     /// <summary>Records fetched pkgbases; fails or cancels for the configured packages.</summary>
     private sealed class FakeAurPackageSource : IAurPackageSource
     {
-        public HashSet<string> FailFor { get; } = [];
+        public HashSet<string> FailFor { get; } = new(StringComparer.Ordinal);
 
         public CancellationTokenSource? CancelDuringFetch { get; init; }
 

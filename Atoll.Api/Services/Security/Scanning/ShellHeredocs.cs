@@ -143,7 +143,7 @@ internal static class ShellHeredocs
     /// </summary>
     internal static bool PipesIntoInterpreter(string line, int start)
     {
-        var pipe = line.IndexOf('|', start);
+        var pipe = line.IndexOf('|', start, StringComparison.Ordinal);
         if (pipe < 0)
             return false;
 

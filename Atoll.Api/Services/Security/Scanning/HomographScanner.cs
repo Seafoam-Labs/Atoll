@@ -74,7 +74,7 @@ internal static class HomographScanner
                 continue;
 
             var rhs = line[(field.Length + 1)..].TrimStart();
-            if (rhs.StartsWith('('))
+            if (rhs.StartsWith('(', StringComparison.Ordinal))
             {
                 // Multi-value assignments are checked element by element, joined so that
                 // spoofing spread across several values is still caught.

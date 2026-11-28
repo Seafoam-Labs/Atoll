@@ -305,7 +305,7 @@ internal static class ServiceCollectionExtensions
     {
         if (network is not null &&
             IPNetwork.TryParse(network, out ipNetwork) &&
-            IPAddress.TryParse(network[..network.LastIndexOf('/')], out var supplied) &&
+            IPAddress.TryParse(network[..network.LastIndexOf('/', StringComparison.Ordinal)], out var supplied) &&
             ipNetwork.BaseAddress.Equals(supplied))
             return true;
 

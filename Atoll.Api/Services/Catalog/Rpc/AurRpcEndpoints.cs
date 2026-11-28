@@ -5,11 +5,11 @@ namespace Atoll.Api.Services.Catalog.Rpc;
 
 public static class AurRpcEndpoints
 {
-    private static readonly HashSet<string> SearchFields =
-    [
+    private static readonly HashSet<string> SearchFields = new(StringComparer.Ordinal)
+    {
         "name", "name-desc", "maintainer", "comaintainers", "depends", "makedepends",
         "optdepends", "checkdepends", "provides", "conflicts", "replaces", "groups", "submitter"
-    ];
+    };
 
     public static void MapAurRpcEndpoints(this WebApplication app)
     {
