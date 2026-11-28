@@ -13,6 +13,19 @@ root = true
 # name once its findings are resolved; set it to none to opt out.
 dotnet_analyzer_diagnostic.severity = suggestion
 
+# House style, declared so the IDE suggestions point with it instead of against it:
+# var everywhere the type is inferable (IDE0007/IDE0008), file-scoped namespaces
+# (IDE0160/IDE0161), and expression bodies on single-line members (IDE0021/IDE0022/IDE0061).
+# Braces are optional even when the body sits on the next line, so the brace
+# preference (IDE0011) is silent.
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_var_elsewhere = true:suggestion
+csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_prefer_braces = when_multiline:silent
+csharp_style_expression_bodied_methods = when_on_single_line:suggestion
+csharp_style_expression_bodied_local_functions = when_on_single_line:suggestion
+
 # ConfigureAwait family: request and worker code has no synchronization context to suppress,
 # but the demand is wrong in the other direction too - Blazor Interactive Server components
 # run on the renderer's synchronization context and depend on the default capture, so a
@@ -53,6 +66,14 @@ dotnet_diagnostic.MA0008.severity = none
 dotnet_diagnostic.MA0038.severity = none
 dotnet_diagnostic.MA0041.severity = none
 dotnet_diagnostic.MA0048.severity = none
+# IDE0058 flags the return values of fluent DI/endpoint/metrics builders, which are
+# meant to be discarded. The collection-initialization family suggests `[]` at exactly
+# the sites where MA0002 (promoted to error above) demands an explicit comparer.
+dotnet_diagnostic.IDE0058.severity = none
+dotnet_diagnostic.IDE0028.severity = none
+dotnet_diagnostic.IDE0300.severity = none
+dotnet_diagnostic.IDE0301.severity = none
+dotnet_diagnostic.IDE0305.severity = none
 
 # --- Promoted to error: a finding breaks the build, so these lock in existing discipline
 # rather than asking for new work. Each is verified clean in both projects by a forced Rebuild.
