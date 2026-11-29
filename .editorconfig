@@ -66,6 +66,15 @@ dotnet_diagnostic.MA0008.severity = none
 dotnet_diagnostic.MA0038.severity = none
 dotnet_diagnostic.MA0041.severity = none
 dotnet_diagnostic.MA0048.severity = none
+# MA0219 wants a language attribute on every <c> and <code> element in a doc comment: its 59
+# measured sites across 29 files (47 in Atoll.Api, 12 in the tests) quote identifiers, options
+# keys and PKGBUILD fragments in prose rather than showing code whose highlighting anyone
+# reads, and the attribute is not part of the XML documentation format, so doc tools may
+# ignore it. Keywords belong to MA0154's <see langword> form, which MA0219 already skips. The
+# rule ships hidden and reports only where the compiler parses doc comments, so these builds,
+# which generate no XML docs, never see it while the IDE shows each hint at the file-wide
+# suggestion default, hence the explicit opt-out.
+dotnet_diagnostic.MA0219.severity = none
 # IDE0058 flags the return values of fluent DI/endpoint/metrics builders, which are
 # meant to be discarded. The collection-initialization family suggests `[]` at exactly
 # the sites where MA0002 (promoted to error above) demands an explicit comparer.
