@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-cer
     && cp /app/rds-combined-ca-bundle.pem /usr/local/share/ca-certificates/rds-ca-bundle.crt \
     && update-ca-certificates \
     && rm -rf /var/lib/apt/lists/*
-RUN mkdir -p /app/data && chown -R $APP_UID /app/data
+RUN mkdir -p /app/data && chown -R "$APP_UID" /app/data
 USER $APP_UID
 EXPOSE 8080
 EXPOSE 8081
