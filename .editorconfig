@@ -16,8 +16,6 @@ dotnet_analyzer_diagnostic.severity = suggestion
 # House style, declared so the IDE suggestions point with it instead of against it:
 # var everywhere the type is inferable (IDE0007/IDE0008), file-scoped namespaces
 # (IDE0160/IDE0161), and expression bodies on single-line members (IDE0021/IDE0022/IDE0061).
-# Braces are optional even when the body sits on the next line, so the brace
-# preference (IDE0011) is silent.
 csharp_style_var_for_built_in_types = true:suggestion
 csharp_style_var_when_type_is_apparent = true:suggestion
 csharp_style_var_elsewhere = true:suggestion
@@ -25,6 +23,13 @@ csharp_style_namespace_declarations = file_scoped:suggestion
 csharp_prefer_braces = when_multiline:silent
 csharp_style_expression_bodied_methods = when_on_single_line:suggestion
 csharp_style_expression_bodied_local_functions = when_on_single_line:suggestion
+
+# Braces stay optional even when the body sits on the next line (the when_multiline value
+# above), so the brace preference (IDE0011) reports at silent and stays out of the editor
+# findings. That takes its own severity entry: the :silent suffix on an option value ranks
+# below the bulk dotnet_analyzer_diagnostic severity above, so the suffix alone leaves every
+# multiline brace-less body reported.
+dotnet_diagnostic.IDE0011.severity = silent
 
 # ConfigureAwait family: request and worker code has no synchronization context to suppress,
 # but the demand is wrong in the other direction too - Blazor Interactive Server components
