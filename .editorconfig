@@ -31,6 +31,20 @@ csharp_style_expression_bodied_local_functions = when_on_single_line:suggestion
 # multiline brace-less body reported.
 dotnet_diagnostic.IDE0011.severity = silent
 
+# Formatting (IDE0055) is silenced for the same reason and needs its own entry for the same
+# reason: it inherits the bulk suggestion above, so each of its findings reaches the editor.
+# No formatting option is declared in this file, so the rule scores the code against Roslyn's
+# defaults rather than against a stated style. Measured with dotnet format whitespace over all
+# 228 documents (2026-12-04): 7 files, 85 changes, +92/-61. Six are drift the engine settles on
+# its own - space-stacked attributes, one compact [..spread], and the indentation of wrapped
+# initializer arguments and stacked brace-less loops - and the seventh is where the rule
+# contradicts the code: HomographScanner.cs packs the confusable table three and four pairs per
+# line to keep the Cyrillic and Greek rows separate, and the formatter explodes it. Promotion
+# would only change the editor, not the builds, while Directory.Build.props leaves
+# EnforceCodeStyleInBuild unset, and silence costs no capability: severity does not gate the
+# formatter, so those files remain a whitespace --include <file> away when they are open.
+dotnet_diagnostic.IDE0055.severity = silent
+
 # ConfigureAwait family: request and worker code has no synchronization context to suppress,
 # but the demand is wrong in the other direction too - Blazor Interactive Server components
 # run on the renderer's synchronization context and depend on the default capture, so a
