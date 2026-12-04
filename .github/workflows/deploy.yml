@@ -44,7 +44,8 @@ jobs:
 
   test:
     name: Test
-    if: github.event_name == 'pull_request'
+    # Runs on PRs and on main. Deliberately not a required status check: a flaky
+    # test must not block a merge, but it does gate the deploy.
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -160,6 +161,10 @@ jobs:
     # Graviton runner: the image pushed to ECR must be arm64 to match the
     # ARM64 Fargate task definition.
     runs-on: ubuntu-24.04-arm
+    needs: test
+    # Bounds the ECS stability wait below; without it a stuck rollout would
+    # hold the job for the 6 h default.
+    timeout-minutes: 45
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     defaults:
       run:
@@ -232,6 +237,15 @@ jobs:
             --cluster "$(terraform output -raw ecs_cluster_name)" \
             --service "$(terraform output -raw ecs_service_name)" \
             --force-new-deployment
+
+      # A successful apply only proves Terraform converged, not that the new
+      # task is serving. Wait for the rolling deployment so a crash loop or a
+      # bad image fails the run instead of reporting success.
+      - name: Wait for ECS service to stabilize
+        run: |
+          aws ecs wait services-stable \
+            --cluster "$(terraform output -raw ecs_cluster_name)" \
+            --service "$(terraform output -raw ecs_service_name)"
 
       - name: Publish endpoints
         run: |

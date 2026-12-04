@@ -96,13 +96,15 @@ Anything else is either a real difference to apply or drift to investigate befor
 ## What the pipeline does
 
 1. `build-image` — builds the container image on every PR (validates the Dockerfile, no AWS).
-2. `test` on every PR runs the three test tiers (fast, `RequiresGit`, `RequiresMongo` via
-   Testcontainers) with `-p:SkipTailwind=true`; no AWS.
+2. `test` runs the three test tiers (fast, `RequiresGit`, `RequiresMongo` via Testcontainers)
+   with `-p:SkipTailwind=true` on every PR and on `main`; no AWS. It is not a required status
+   check — a flaky test can still be merged past, but it gates the deploy.
 3. `plan` — same-repo PRs: `terraform fmt`, `init`, `plan`. The plan output is posted as a
    sticky comment on the PR (updated in place on each push, using the built-in `GITHUB_TOKEN`).
 4. `deploy` — pushes to `main`: builds and pushes the image to ECR tagged with the commit SHA
    (tags are immutable), then `terraform apply -var image_tag=<sha>`. Updating the task definition
-   makes ECS roll the service to the new image.
+   makes ECS roll the service to the new image; the job then waits for the service to stabilize,
+   so a crash loop fails the run instead of reporting success.
 
 ## Alerting
 
