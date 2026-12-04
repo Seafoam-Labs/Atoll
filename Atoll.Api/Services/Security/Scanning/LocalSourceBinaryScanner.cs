@@ -1,8 +1,8 @@
-namespace Atoll.Api.Services.Security.Scanning;
-
 using System.Buffers;
 using System.Globalization;
 using System.Text.RegularExpressions;
+
+namespace Atoll.Api.Services.Security.Scanning;
 
 internal static partial class LocalSourceBinaryScanner
 {

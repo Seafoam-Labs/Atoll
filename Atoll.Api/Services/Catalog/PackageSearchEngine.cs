@@ -297,7 +297,7 @@ public sealed class PackageSearchEngine(PackageIndexStore store)
                 _tiers = (_tiers & ~(SlotMask << shift)) | (incoming << shift);
         }
 
-        public PackageSearchHit ToHit()
+        public readonly PackageSearchHit ToHit()
         {
             var matched = 0;
             var sum = 0;

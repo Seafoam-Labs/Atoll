@@ -26,7 +26,7 @@ public class PackageQueryTests
         var parsed = ByQuery.TryParse("Invalid", out var result);
 
         Assert.False(parsed);
-        Assert.Equal(default(By), result.By);
+        Assert.Equal(default, result.By);
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public class PackageQueryTests
         var parsed = ByQuery.TryParse(null, out var result);
 
         Assert.False(parsed);
-        Assert.Equal(default(By), result.By);
+        Assert.Equal(default, result.By);
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class PackageQueryTests
         var parsed = ByQuery.TryParse(string.Empty, out var result);
 
         Assert.False(parsed);
-        Assert.Equal(default(By), result.By);
+        Assert.Equal(default, result.By);
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public class PackageQueryTests
         var parsed = ByQuery.TryParse("   ", out var result);
 
         Assert.False(parsed);
-        Assert.Equal(default(By), result.By);
+        Assert.Equal(default, result.By);
     }
 
     // The binder comma-joins repeated ?by= values and Enum.TryParse ORs comma-separated names:

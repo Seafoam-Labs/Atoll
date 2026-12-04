@@ -432,7 +432,7 @@ public class LocalSourceBinaryScannerTests
 
         Assert.False(scan.IsBinaryContent);
         Assert.NotNull(scan.Finding);
-        Assert.Equal("local-binary", scan.Finding!.RuleId);
+        Assert.Equal("local-binary", scan.Finding.RuleId);
     }
 
     [Theory]
@@ -460,7 +460,7 @@ public class LocalSourceBinaryScannerTests
 
         Assert.True(scan.IsBinaryContent);
         Assert.NotNull(scan.Finding);
-        Assert.Equal("local-binary", scan.Finding!.RuleId);
+        Assert.Equal("local-binary", scan.Finding.RuleId);
     }
 
     [Fact]

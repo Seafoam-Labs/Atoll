@@ -530,8 +530,8 @@ public class PackageServiceTests
 
         var repo = new InMemoryPackageRepository();
         var service = CreateService(repo, indexStore: store);
-        foreach (var entry in corpus)
-            await service.SeedFilesAsync(entry.Name, SampleFiles);
+        foreach (var (name, _, _) in corpus)
+            await service.SeedFilesAsync(name, SampleFiles);
 
         var ct = TestContext.Current.CancellationToken;
         var votesDesc = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, ct);

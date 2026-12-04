@@ -24,6 +24,15 @@ csharp_prefer_braces = when_multiline:silent
 csharp_style_expression_bodied_methods = when_on_single_line:suggestion
 csharp_style_expression_bodied_local_functions = when_on_single_line:suggestion
 
+# Returns and assignments keep the if/else they are written as. The engine defaults
+# dotnet_style_prefer_conditional_expression_over_return to true, which is the only reason
+# IDE0046 reports here - 41 sites in 29 files, 39 of them in production, where the arms differ in
+# more than the returned value and the ternary would fold two statements into one dense line.
+# Stating the preference stops the hint where it is generated, and it is the same knob the IDE
+# reads before offering the conditional-expression fix. IDE0045's assignment half adds four more.
+dotnet_style_prefer_conditional_expression_over_return = false
+dotnet_style_prefer_conditional_expression_over_assignment = false
+
 # Braces stay optional even when the body sits on the next line (the when_multiline value
 # above), so the brace preference (IDE0011) reports at silent and stays out of the editor
 # findings. That takes its own severity entry: the :silent suffix on an option value ranks
@@ -54,6 +63,23 @@ dotnet_diagnostic.IDE0055.severity = silent
 # until the entry comes back out; IDE0021, the property half, is untouched, and IDE0058, the other
 # large count, is already opted out below.
 dotnet_diagnostic.IDE0022.severity = none
+
+# The parenthesis pair (IDE0047, IDE0048) is one preference in two directions and neither is a
+# house rule: 24 sites the engine would parenthesise, every one of them an arithmetic bound written
+# for the reader (`16 * 1024 * 1024 - 1024 - 160 - 1`, `2L * perFile + 2 * (160 + name.Length)`),
+# and none it would strip. No option value expresses "neither": never_if_unnecessary only swaps
+# them for hints that would remove grouping an author put there to show the intended bound. Both
+# report silent, and dotnet format style --diagnostics IDE0047 stays available for a file that is
+# being rewritten anyway.
+dotnet_diagnostic.IDE0047.severity = silent
+dotnet_diagnostic.IDE0048.severity = silent
+
+# Populate switch (IDE0072 for expressions, IDE0010 for statements) counts an enum member as
+# missing even when a discarded arm already covers it, so its 19 sites can only be satisfied by
+# enumerating every member and deleting the `_` or `default` that makes those switches total - the
+# opposite of what they mean (`CatalogSeededFilter`'s third member, `HttpStatusCode`'s sixty).
+dotnet_diagnostic.IDE0072.severity = silent
+dotnet_diagnostic.IDE0010.severity = silent
 
 # ConfigureAwait family: request and worker code has no synchronization context to suppress,
 # but the demand is wrong in the other direction too - Blazor Interactive Server components
@@ -342,3 +368,8 @@ dotnet_diagnostic.VSTHRD003.severity = none
 # Ships disabled by default and nags nowhere today; recorded to hold the fixture-lifetime
 # posture (see IDISP001/IDISP004 above) if a future activation ever turns it on.
 dotnet_diagnostic.CA2000.severity = none
+# All 17 JSON strings are request and response fixtures for the Aur, OpenAPI and package-
+# dump transports. The rule's cure is a //lang=json comment above each literal, which buys
+# editor validation at the cost of a comment line per fixture, and it reports nowhere in
+# Atoll.Api, so the tests opt out rather than annotate.
+dotnet_diagnostic.JSON002.severity = none

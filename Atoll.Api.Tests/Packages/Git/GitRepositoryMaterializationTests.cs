@@ -74,7 +74,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
             await security.MarkHeadVerifiedAsync("shelly");
             await cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken);
 
-            var gitDir = cache.GetRepositoryPath("shelly")!;
+            var gitDir = cache.GetRepositoryPath("shelly");
             Assert.True(Directory.Exists(gitDir));
             Assert.Equal("ref: refs/heads/main",
                 (await File.ReadAllTextAsync(Path.Combine(gitDir, "HEAD"), TestContext.Current.CancellationToken)).Trim());
@@ -418,7 +418,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         var (service, cache, security, reposRoot) = CreateService();
         try
         {
-            var repoDir = cache.GetRepositoryPath("shelly")!;
+            var repoDir = cache.GetRepositoryPath("shelly");
             for (var i = 0; i < 10; i++)
             {
                 await service.SeedFilesAsync("shelly", SampleFiles);

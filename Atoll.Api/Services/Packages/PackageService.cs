@@ -193,10 +193,8 @@ public sealed class PackageService(
         var snapshot = PackageSnapshotFactory.Create(
             packageName, files, _options.Mongo.MaxFileBytes, "aur", "refresh from AUR");
 
-        var current = await repo.GetHeadAsync(packageName, ct);
-        if (current is null)
-            throw new KeyNotFoundException($"Package '{packageName}' not found.");
-
+        var current = await repo.GetHeadAsync(packageName, ct)
+            ?? throw new KeyNotFoundException($"Package '{packageName}' not found.");
         if (string.Equals(snapshot.RevisionId, current.HeadRevisionId, StringComparison.Ordinal))
             return false;
 

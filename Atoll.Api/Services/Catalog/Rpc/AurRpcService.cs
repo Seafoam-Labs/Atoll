@@ -23,7 +23,7 @@ public sealed class AurRpcService(PackageSearchEngine engine)
 
     public IReadOnlyList<AurPackageMetadata> Search(string query, string by)
     {
-        IEnumerable<AurPackageMetadata> matches = engine.All(engine.Capture());
+        var matches = engine.All(engine.Capture());
 
         matches = by switch
         {

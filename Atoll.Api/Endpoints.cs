@@ -36,7 +36,7 @@ public static class Endpoints
         [FromQuery(Name = "query")] SearchQuery? query,
         [FromQuery(Name = "by")] ByQuery? by)
     {
-        HashSet<string> queryValues =
+        var queryValues =
             query?.Query.ToHashSet(StringComparer.Ordinal) ?? new(StringComparer.Ordinal);
         var byValue = by?.By ?? By.Name;
 

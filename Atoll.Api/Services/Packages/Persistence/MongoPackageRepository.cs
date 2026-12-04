@@ -154,10 +154,8 @@ public sealed class MongoPackageRepository : IPackageRepository
     {
         var doc = await _packages
             .Find(Builders<PackageDocument>.Filter.Eq(p => p.PackageName, packageName))
-            .FirstOrDefaultAsync(ct);
-
-        if (doc is null)
-            throw new KeyNotFoundException($"Package '{packageName}' not found.");
+            .FirstOrDefaultAsync(ct)
+            ?? throw new KeyNotFoundException($"Package '{packageName}' not found.");
 
         // Upsert: revision ids are content hashes, so identical content can legitimately
         // reappear and its document may already exist.

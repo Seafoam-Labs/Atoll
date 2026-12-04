@@ -4,7 +4,9 @@ using Xunit;
 // Root namespace (not Support) because the Mongo tests span Packages/, Security/, Catalog/, and Endpoints/
 // and reach this fixture unqualified.
 // ReSharper disable once CheckNamespace
+#pragma warning disable IDE0130 // The namespace is the root by design, for the reason above.
 namespace Atoll.Api.Tests;
+#pragma warning restore IDE0130
 
 public sealed class MongoFixture : IAsyncLifetime
 {

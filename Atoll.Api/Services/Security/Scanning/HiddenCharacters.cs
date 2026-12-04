@@ -104,7 +104,6 @@ internal static class HiddenCharacters
         if (codePoint is 0x200B or 0x200C or 0x200D or 0xFEFF or >= 0x202A and <= 0x202E or >= 0x2066 and <= 0x2069)
             return true;
 
-        return codePoint != '\t' && codePoint != '\n' && codePoint != '\r' &&
-               codePoint is < 0x20 or >= 0x7F and <= 0x9F;
+        return codePoint is not ('\t' or '\n' or '\r') and (< 0x20 or >= 0x7F and <= 0x9F);
     }
 }

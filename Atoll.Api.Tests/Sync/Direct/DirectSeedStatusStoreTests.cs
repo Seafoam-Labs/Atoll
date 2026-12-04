@@ -53,7 +53,7 @@ public class DirectSeedStatusStoreTests
             Assert.Equal(1, finished.AlreadyPresent);
             Assert.Equal(1, finished.Failed);
             Assert.NotNull(finished.LastFinishedUtc);
-            Assert.True(finished.LastFinishedUtc!.Value >= started.LastStartedUtc!.Value);
+            Assert.True(finished.LastFinishedUtc.Value >= started.LastStartedUtc.Value);
         });
     }
 
