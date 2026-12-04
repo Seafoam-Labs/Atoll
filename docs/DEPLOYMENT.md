@@ -164,10 +164,10 @@ account is shared with other stacks; both stacks use the same key names, so one 
 
 What the configuration cannot show:
 
-- **Tags alone do not reach Cost Explorer.** Activate `project` under Billing → Cost allocation tags
-  (user-defined). Keys are case-sensitive, an activated key can be deactivated but never deleted, and it takes
-  up to 24 hours to appear plus up to 24 more to take effect, so check the spelling in the provider blocks
-  first. Backfilling past months is a separate request, one per 24 hours.
+- **Activation is account-wide and kept out of Terraform.** `project`, `stack` and `Name` are activated as cost
+  allocation tags (`aws ce update-cost-allocation-tags-status`). No stack owns the setting, and an activated key
+  can be deactivated but never deleted. Verify with `aws ce list-cost-allocation-tags --status Active`.
+  `managed-by` stays inactive: one value, no split.
 - **Fargate cost needs `propagate_tags`** on the service, or the largest line item carries no `project` tag.
 - An apply touching the distribution blocks for about 15 minutes: `wait_for_deployment` defaults to `true`.
   That is not a hang.
