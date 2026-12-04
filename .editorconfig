@@ -45,6 +45,16 @@ dotnet_diagnostic.IDE0011.severity = silent
 # formatter, so those files remain a whitespace --include <file> away when they are open.
 dotnet_diagnostic.IDE0055.severity = silent
 
+# Expression bodies for methods (IDE0022) report 264 sites in 72 files, 187 in the tests and 77 in
+# production. Here the rule agrees with the declared style rather than fighting it: the sites are
+# single-statement bodies that the when_on_single_line value above asks to fold, and one
+# dotnet format style --diagnostics IDE0022 --severity info pass converts every one of them
+# mechanically (+264/-1040, so the tree shrinks by nearly 800 lines). It is silenced by choice, not
+# because the engine was told wrong, so the method half of that preference stops being enforced
+# until the entry comes back out; IDE0021, the property half, is untouched, and IDE0058, the other
+# large count, is already opted out below.
+dotnet_diagnostic.IDE0022.severity = none
+
 # ConfigureAwait family: request and worker code has no synchronization context to suppress,
 # but the demand is wrong in the other direction too - Blazor Interactive Server components
 # run on the renderer's synchronization context and depend on the default capture, so a
