@@ -9,10 +9,9 @@ on:
   # commit. Only runs the deploy job when dispatched from the main branch.
   workflow_dispatch:
 
-# OIDC token issuance for AWS federation; no AWS credentials are stored in GitHub.
+# Read-only by default; only the AWS-facing jobs add id-token: write.
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: deploy-${{ github.ref }}
@@ -20,7 +19,7 @@ concurrency:
 
 env:
   AWS_REGION: us-east-1
-  TERRAFORM_VERSION: "1.17.2"
+  TERRAFORM_VERSION: "1.17.3"
 
 jobs:
   build-image:
@@ -28,6 +27,9 @@ jobs:
     # Graviton runner (free for public repos): builds the arm64 image natively,
     # matching the ARM64 Fargate task definition.
     runs-on: ubuntu-24.04-arm
+    # PR-only: on main the deploy job builds and pushes the same image.
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -47,6 +49,7 @@ jobs:
     # Runs on PRs and on main. Deliberately not a required status check: a flaky
     # test must not block a merge, but it does gate the deploy.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -68,6 +71,7 @@ jobs:
   plan:
     name: Terraform plan
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Fork PRs run under the fork's OIDC subject, which the deploy role trust
     # policy does not allow, so plans run only for same-repo branches.
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
@@ -105,6 +109,9 @@ jobs:
       - name: Terraform init
         run: terraform init -input=false
 
+      - name: Terraform validate
+        run: terraform validate -no-color
+
       - name: Terraform plan
         run: |
           set -o pipefail
@@ -113,19 +120,27 @@ jobs:
       - name: Prepare plan comment
         if: always()
         run: |
-          if [ ! -f plan.txt ]; then
+          if [ ! -s plan.txt ]; then
             echo "Terraform plan produced no output (check the init/fmt steps above)." > plan.txt
           fi
+          summary=$(grep -m1 -E '^(Plan: |No changes)' plan.txt || true)
+          [ -n "$summary" ] || summary='No plan summary found — see the full output.'
           {
             echo '### Terraform plan'
             echo ''
+            echo "**${summary}**"
+            echo ''
+            echo '<details><summary>Plan output</summary>'
+            echo ''
             echo '```terraform'
             head -c 60000 plan.txt
+            echo ''
             echo '```'
             if [ "$(wc -c < plan.txt)" -gt 60000 ]; then
               echo ''
               echo '_Plan output truncated — see the workflow logs for the full plan._'
             fi
+            echo '</details>'
           } > plan-comment.md
 
       - name: Post plan to PR
@@ -162,6 +177,9 @@ jobs:
     # ARM64 Fargate task definition.
     runs-on: ubuntu-24.04-arm
     needs: test
+    permissions:
+      contents: read
+      id-token: write
     # Bounds the ECS stability wait below; without it a stuck rollout would
     # hold the job for the 6 h default.
     timeout-minutes: 45
@@ -223,6 +241,9 @@ jobs:
 
       - name: Terraform init
         run: terraform init -input=false
+
+      - name: Terraform validate
+        run: terraform validate -no-color
 
       - name: Terraform apply
         run: terraform apply -input=false -auto-approve -var "image_tag=${{ github.sha }}" -var "alerting_topic_arn=${{ vars.ALERTING_SNS_TOPIC_ARN }}"
