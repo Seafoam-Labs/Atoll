@@ -65,6 +65,7 @@ For important, up-to-date implementation and operations details, use the docs in
 - [Using yay and paru](docs/AUR_HELPERS.md) — helper configuration, RPC/Git compatibility, and limitations
 - [Package security scanning](docs/SECURITY.md) — threat model, scan rules, queueing, and content gating
 - [Deployment](docs/DEPLOYMENT.md) — AWS/GitHub Actions and Terraform setup
+- [Private access through a bastion](docs/BASTION_ACCESS.md) — reaching DocumentDB, ECS, and logs from a workstation via Session Manager
 
 ## Configuration
 
