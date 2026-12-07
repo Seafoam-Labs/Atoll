@@ -352,8 +352,8 @@ Corrected heads are gated like any new revision: REST content and Git return `40
 `Flagged`, and a full clone can still include a retained corrupt ancestor. The ungated tarball and Files tab remain
 available for review, and `atoll_securityscan_pending` shows the backlog.
 
-**Clean history.** After confirming the mismatch, delete and reseed instead (requires
-`Atoll:Mutations:Enabled=true`):
+**Clean history.** After confirming the mismatch, delete and reseed instead. The REST pair requires
+`Atoll:Mutations:Enabled=true`; production runs with mutations disabled, so both endpoints return `403` there:
 
 ```bash
 curl -fsS -X DELETE "$ATOLL/v1/packages/$name"
@@ -363,9 +363,22 @@ curl -fsS -X POST "$ATOLL/v1/packages/$name/seed"
 The DELETE path removes package/revision documents, scan records, and the bare repo; the reseed uses the
 byte-preserving direct path and starts `Pending`. This discards history, so do not use it for a false positive.
 
+The Mongo-level equivalent works with mutations disabled: delete the package's rows in the order
+**`package-security-scans` → `package-revisions` → `packages`**, and the bulk seeder re-seeds the name on its
+next cycle because it derives its work list from names absent from `packages`. The order is a safety property,
+not a preference: `InsertSeedAsync` inserts the revision document first and treats a duplicate key as "someone
+else seeded it", so a leftover revision row whose id the re-seed reproduces makes the seeder skip the package
+and leave it `404` permanently. That collision is guaranteed for packages whose head is already clean
+(history-only corruption), since the re-seed derives the same revision id from the same upstream bytes. The
+Mongo path leaves the bare repo directory in place; the head marker mismatches after re-seed and the repo is
+rebuilt on the next Git request. The seed leaves `lastSyncedUpstreamHead` unset; the next refresh pass stamps
+it and appends nothing, because the re-derived revision id matches the stored head.
+
 After repair, clone the package and compare the file hash with upstream or the PKGBUILD. For `burpsuite`,
 `icon64.png` must be `d31232a7dbdab9d5723f12aa25c52d13fd46ef2e8837a85fb9a08c3a7f151541`; also confirm that a text-only
-package's revision ID did not change.
+package's revision ID did not change. Revision IDs hash the file names and their true-byte SHA-256s, which were
+already correct in legacy rows, so re-seeding unchanged upstream content reproduces the same ID — an unchanged
+ID is not evidence that the delete was unnecessary; judge by the served bytes.
 
 ### Revision retention compaction
 

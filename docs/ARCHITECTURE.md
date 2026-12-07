@@ -134,9 +134,13 @@ unhandled exceptions to RFC 9457 `ProblemDetails`):
   - `package-revisions` — Normalized snapshot file content (one document per retained revision, keyed by
     `{packageName}:{revisionId}`). Each file is stored as raw bytes (`contentBytes`, BSON binary) with its byte
     size and SHA-256; `schemaVersion` is 3. Documents written before schema 3 may still carry the legacy UTF-8
-    string `content`, which is dual-read and re-encoded to the exact bytes that were hashed when written. New
-    writes never produce `content`, and readers pick the representation by field presence, not by version, so no
-    migration is required. History length does not bloat root package documents; snapshots are capped by
+    string `content`, which is dual-read by re-encoding the stored string to UTF-8. New writes never produce
+    `content`, and readers pick the representation by field presence, not by version, so no migration is
+    required for the store to keep serving what it holds. That is self-consistency, not correctness: rows
+    written through the pre-schema-3 lossy ingestion carry replacement characters wherever upstream bytes
+    were not valid UTF-8, while the recorded SHA-256 is of the true upstream bytes — the re-encoded bytes
+    do not match it. Such rows are repaired only by re-ingestion: refresh after an upstream move, or delete
+    and re-seed (see SYNC.md). History length does not bloat root package documents; snapshots are capped by
     MongoDB's 16 MiB BSON limit.
   - `package-security-scans` — Security state and findings per revision (keyed by `{packageName}:{revisionId}`).
     Indexed on `(status, requiredPolicyVersion, leaseUntil)` for the policy-aware scanner work queue,
