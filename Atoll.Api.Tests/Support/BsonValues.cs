@@ -4,6 +4,17 @@ namespace Atoll.Api.Tests.Support;
 
 internal static class BsonValues
 {
+    /// <summary>
+    ///     The { DateTime, Ticks, Offset } document the driver wrote for <see cref="DateTimeOffset" />
+    ///     before the date serializer was registered (UTC values, as stored on production).
+    /// </summary>
+    public static BsonDocument LegacyEmbeddedDate(DateTimeOffset value) => new()
+    {
+        ["DateTime"] = new BsonDateTime(value.UtcDateTime),
+        ["Ticks"] = value.Ticks,
+        ["Offset"] = 0
+    };
+
     public static IEnumerable<BsonValue> Named(BsonValue node, string name)
     {
         switch (node)

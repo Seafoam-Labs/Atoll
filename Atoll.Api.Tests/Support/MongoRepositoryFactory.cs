@@ -43,6 +43,11 @@ internal static class MongoRepositoryFactory
         return new MongoAurMetadataRepository(client, CreateOptions(database));
     }
 
+    public static MongoSeedExclusionRepository CreateSeedExclusionRepository(IMongoClient client, string database)
+    {
+        return new MongoSeedExclusionRepository(client, CreateOptions(database));
+    }
+
     public static async Task DropDatabaseAsync(IMongoClient client, string database)
     {
         await client.DropDatabaseAsync(database, TestContext.Current.CancellationToken);

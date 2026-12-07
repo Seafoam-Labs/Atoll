@@ -101,6 +101,55 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
     }
 
     [Fact]
+    public async Task ClaimAndComplete_WorkQueueDates_AreStoredAsBsonDates()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _repo.MarkPendingAsync("pkg", "rev-1", true, requiredPolicyVersion: 2, ct);
+        var claim = await _repo.TryClaimPendingScanAsync("owner1", TimeSpan.FromMinutes(1), workerPolicyVersion: 2, ct);
+        Assert.NotNull(claim);
+
+        var rawScans = _client.GetDatabase(_database).GetCollection<BsonDocument>("package-security-scans");
+        var leased = await rawScans.Find(Builders<BsonDocument>.Filter.Eq("_id", "pkg:rev-1")).FirstAsync(ct);
+
+        await _repo.CompleteScanAsync("pkg", "rev-1", "owner1", new ScanResult(SecurityStatus.Verified, []), policyVersion: 2, ct);
+        var completed = await rawScans.Find(Builders<BsonDocument>.Filter.Eq("_id", "pkg:rev-1")).FirstAsync(ct);
+
+        Assert.Multiple(() =>
+        {
+            // leaseUntil is part of the work-queue index; a BSON date keeps it one key, not three.
+            Assert.Equal(BsonType.DateTime, leased["leaseUntil"].BsonType);
+            Assert.Equal(BsonType.DateTime, completed["scannedAt"].BsonType);
+        });
+    }
+
+    [Fact]
+    public async Task GetAsync_LegacyEmbeddedDates_ReadTickPrecision()
+    {
+        var instant = new DateTimeOffset(2026, 11, 26, 21, 33, 20, 50, TimeSpan.Zero).AddTicks(8018);
+        var legacy = new BsonDocument
+        {
+            ["_id"] = "pkg:rev-1",
+            ["packageName"] = "pkg",
+            ["revisionId"] = "rev-1",
+            ["isHead"] = true,
+            ["status"] = "Verified",
+            ["scannedAt"] = BsonValues.LegacyEmbeddedDate(instant),
+            ["leaseUntil"] = BsonValues.LegacyEmbeddedDate(instant)
+        };
+        await _client.GetDatabase(_database).GetCollection<BsonDocument>("package-security-scans")
+            .InsertOneAsync(legacy, cancellationToken: TestContext.Current.CancellationToken);
+
+        var scan = await _repo.GetAsync("pkg", "rev-1", TestContext.Current.CancellationToken);
+
+        Assert.NotNull(scan);
+        Assert.Multiple(() =>
+        {
+            Assert.Equal(instant, scan.ScannedAt);
+            Assert.Equal(instant, scan.LeaseUntil);
+        });
+    }
+
+    [Fact]
     public async Task ListHeadStatusesAsync_HeadQueryShape_IsCoveredWithoutFetchingDocuments()
     {
         for (var i = 0; i < 25; i++)

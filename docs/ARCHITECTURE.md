@@ -147,6 +147,11 @@ unhandled exceptions to RFC 9457 `ProblemDetails`):
     retries during seed and refresh.
   - `aur-metadata` — Copy of the AUR metadata dump, keyed by pkgname (`_id` = name) and delta-synced per refresh
     cycle. Boot cache for the in-memory index only, with no secondary indexes.
+  - Timestamp fields are BSON dates (UTC, millisecond precision), registered process-wide by a module
+    initializer so range filters, TTL indexes, and external tooling see real dates. Documents written before
+    that registration may still embed `{ DateTime, Ticks, Offset }` subdocuments; the driver reads both forms
+    (legacy rows keep tick precision), so no migration is required for correctness. Until a backfill rewrites
+    old rows, operator range queries over them need the dotted form (e.g. `createdAt.DateTime`).
 - **In-memory index (cache):** `PackageIndexStore` maintains an immutable snapshot of `ByNames`, `ByWords`, and
   `ByProvides` lookup tables. Rebuilt on startup from MongoDB and swapped atomically on metadata refresh.
 - **On-disk Git repos (cache):** Bare repositories under `data/repos/` (configurable via `Atoll:Git:RepositoriesPath`),

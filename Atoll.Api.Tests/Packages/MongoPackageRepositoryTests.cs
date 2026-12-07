@@ -115,6 +115,87 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task InsertSeedAsync_NewSeed_WritesDatesAsBsonDates()
+    {
+        var (doc, revision) = NewSeed("pkg/shelly", "shelly");
+        await _repo.InsertSeedAsync(doc, revision, CancellationToken.None);
+
+        var rawPackage = await _client.GetDatabase(_database).GetCollection<BsonDocument>("packages")
+            .Find(Builders<BsonDocument>.Filter.Eq("_id", "pkg/shelly"))
+            .FirstAsync(CancellationToken.None);
+        var rawRevision = await RevisionDocuments
+            .Find(Builders<BsonDocument>.Filter.Eq("_id", PackageSchema.RevisionDocumentId("shelly", "rev-0")))
+            .FirstAsync(CancellationToken.None);
+        // The operator-facing query that silently returned 0 against the legacy embedded shape.
+        var recentRevisions = await RevisionDocuments.CountDocumentsAsync(
+            Builders<BsonDocument>.Filter.Gte("createdAt", DateTime.UtcNow.AddHours(-1)),
+            cancellationToken: CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.Equal(BsonType.DateTime, rawPackage["createdAt"].BsonType);
+            Assert.Equal(BsonType.DateTime, rawPackage["updatedAt"].BsonType);
+            Assert.Equal(BsonType.DateTime, rawPackage["revisions"][0]["createdAt"].BsonType);
+            Assert.Equal(BsonType.DateTime, rawRevision["createdAt"].BsonType);
+            Assert.Equal(1, recentRevisions);
+        });
+    }
+
+    [Fact]
+    public async Task GetHeadAndRevision_LegacyEmbeddedDates_ReadTickPrecision()
+    {
+        // Documents written before the date serializer was registered stay readable, at full
+        // tick precision, so the switch needs no migration or dual-read shim.
+        var instant = new DateTimeOffset(2026, 11, 26, 21, 33, 20, 50, TimeSpan.Zero).AddTicks(8018);
+        var legacyPackage = new BsonDocument
+        {
+            ["_id"] = "pkg/legacy",
+            ["packageName"] = "legacy",
+            ["createdAt"] = BsonValues.LegacyEmbeddedDate(instant),
+            ["updatedAt"] = BsonValues.LegacyEmbeddedDate(instant),
+            ["headRevisionId"] = "rev-0",
+            ["schemaVersion"] = 3,
+            ["revisions"] = new BsonArray
+            {
+                new BsonDocument
+                {
+                    ["revisionId"] = "rev-0",
+                    ["createdAt"] = BsonValues.LegacyEmbeddedDate(instant),
+                    ["author"] = "test",
+                    ["message"] = "seed from AUR"
+                }
+            }
+        };
+        var legacyRevision = new BsonDocument
+        {
+            ["_id"] = PackageSchema.RevisionDocumentId("legacy", "rev-0"),
+            ["packageName"] = "legacy",
+            ["revisionId"] = "rev-0",
+            ["createdAt"] = BsonValues.LegacyEmbeddedDate(instant),
+            ["author"] = "test",
+            ["message"] = "seed from AUR",
+            ["schemaVersion"] = 3,
+            ["files"] = new BsonDocument()
+        };
+        await _client.GetDatabase(_database).GetCollection<BsonDocument>("packages")
+            .InsertOneAsync(legacyPackage, cancellationToken: CancellationToken.None);
+        await RevisionDocuments.InsertOneAsync(legacyRevision, cancellationToken: CancellationToken.None);
+
+        var head = await _repo.GetHeadAsync("legacy", CancellationToken.None);
+        var stored = await _repo.GetRevisionAsync("legacy", "rev-0", CancellationToken.None);
+
+        Assert.NotNull(head);
+        Assert.NotNull(stored);
+        Assert.Multiple(() =>
+        {
+            Assert.Equal(instant, head.CreatedAt);
+            Assert.Equal(instant, head.UpdatedAt);
+            Assert.Equal(instant, head.Revisions[0].CreatedAt);
+            Assert.Equal(instant, stored.CreatedAt);
+        });
+    }
+
+    [Fact]
     public async Task GetRevisionAsync_LegacyContentString_ReEncodesToTheSameBytes()
     {
         var content = "pkgname=legacy\n";
