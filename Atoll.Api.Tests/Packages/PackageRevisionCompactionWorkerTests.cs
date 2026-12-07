@@ -9,14 +9,18 @@ namespace Atoll.Api.Tests.Packages;
 
 public class PackageRevisionCompactionWorkerTests
 {
-    private static PackageRevisionCompactionWorker CreateWorker(InMemoryPackageRepository repo, int maxRevisions)
+    private static PackageRevisionCompactionWorker CreateWorker(
+        InMemoryPackageRepository repo,
+        int maxRevisions,
+        InMemoryPackageSecurityRepository? security = null)
     {
         var options = Options.Create(new AtollOptions
         {
             Mongo = new MongoOptions { MaxRevisions = maxRevisions }
         });
         return new PackageRevisionCompactionWorker(
-            repo, options, NullLogger<PackageRevisionCompactionWorker>.Instance);
+            repo, security ?? new InMemoryPackageSecurityRepository(), options,
+            NullLogger<PackageRevisionCompactionWorker>.Instance);
     }
 
     /// <summary>Seeds rev-1 and appends rev-2 up to rev-<paramref name="revisionCount"/> without trimming.</summary>
@@ -67,14 +71,20 @@ public class PackageRevisionCompactionWorkerTests
     public async Task CompactAsync_OverMaxRevisions_TrimsHistoryAndDeletesEvictedRevisions()
     {
         var repo = new InMemoryPackageRepository();
+        var security = new InMemoryPackageSecurityRepository();
         await SeedWithHistoryAsync(repo, revisionCount: 7);
-        var worker = CreateWorker(repo, maxRevisions: 5);
+        for (var i = 1; i <= 7; i++)
+            await security.MarkPendingAsync("shelly", $"rev-{i}", i == 7, requiredPolicyVersion: 1,
+                TestContext.Current.CancellationToken);
+        var worker = CreateWorker(repo, maxRevisions: 5, security);
 
         var trimmed = await worker.CompactAsync(TestContext.Current.CancellationToken);
 
         var head = await repo.GetHeadAsync("shelly", TestContext.Current.CancellationToken);
         var evicted = await repo.GetRevisionAsync("shelly", "rev-2", TestContext.Current.CancellationToken);
         var retained = await repo.GetRevisionAsync("shelly", "rev-3", TestContext.Current.CancellationToken);
+        var evictedScan = await security.GetAsync("shelly", "rev-2", TestContext.Current.CancellationToken);
+        var retainedScan = await security.GetAsync("shelly", "rev-3", TestContext.Current.CancellationToken);
 
         Assert.Multiple(() =>
         {
@@ -86,6 +96,9 @@ public class PackageRevisionCompactionWorkerTests
             Assert.Equal("rev-7", head.HeadRevisionId);
             Assert.Null(evicted);
             Assert.NotNull(retained);
+            // Scan rows cascade with the revision documents they describe.
+            Assert.Null(evictedScan);
+            Assert.NotNull(retainedScan);
         });
     }
 

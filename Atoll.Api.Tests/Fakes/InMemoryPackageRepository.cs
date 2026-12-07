@@ -150,7 +150,7 @@ internal sealed class InMemoryPackageRepository : IPackageRepository
         }
     }
 
-    public Task AppendRevisionAsync(
+    public Task<IReadOnlyList<string>> AppendRevisionAsync(
         string packageName,
         PackageRevisionContentDocument revision,
         int maxRevisions,
@@ -179,10 +179,18 @@ internal sealed class InMemoryPackageRepository : IPackageRepository
             var retained = revisions.Take(maxRevisions).ToList();
 
             // Mirrors MongoPackageRepository: delete revision documents that no longer appear
-            // anywhere in the retained list. The freshly appended id is always retained.
+            // anywhere in the retained list, and report the evicted ids for the scan cascade.
+            // The freshly appended id is always retained.
             var retainedIds = retained.Select(r => r.RevisionId).ToHashSet(StringComparer.Ordinal);
-            foreach (var old in existing.Revisions.Where(old => !retainedIds.Contains(old.RevisionId)))
-                _revisions.Remove(PackageSchema.RevisionDocumentId(packageName, old.RevisionId));
+            IReadOnlyList<string> evicted =
+            [
+                .. existing.Revisions
+                    .Where(old => !retainedIds.Contains(old.RevisionId))
+                    .Select(old => old.RevisionId)
+                    .Distinct(StringComparer.Ordinal)
+            ];
+            foreach (var revisionId in evicted)
+                _revisions.Remove(PackageSchema.RevisionDocumentId(packageName, revisionId));
 
             _docs[packageName] = new PackageDocument
             {
@@ -198,15 +206,16 @@ internal sealed class InMemoryPackageRepository : IPackageRepository
                 LastSyncError = existing.LastSyncError
             };
 
-            return Task.CompletedTask;
+            return Task.FromResult(evicted);
         }
     }
 
-    public Task<long> TrimExcessRevisionsAsync(int maxRevisions, CancellationToken ct = default)
+    public Task<RevisionTrimResult> TrimExcessRevisionsAsync(int maxRevisions, CancellationToken ct = default)
     {
         lock (_gate)
         {
             long trimmed = 0;
+            var evictedRevisions = new List<EvictedRevisions>();
             foreach (var packageName in _docs.Keys.ToList())
             {
                 var existing = _docs[packageName];
@@ -215,8 +224,17 @@ internal sealed class InMemoryPackageRepository : IPackageRepository
 
                 var retained = existing.Revisions.Take(maxRevisions).ToList();
                 var retainedIds = retained.Select(r => r.RevisionId).ToHashSet(StringComparer.Ordinal);
-                foreach (var evicted in existing.Revisions.Where(r => !retainedIds.Contains(r.RevisionId)))
-                    _revisions.Remove(PackageSchema.RevisionDocumentId(packageName, evicted.RevisionId));
+                IReadOnlyList<string> evicted =
+                [
+                    .. existing.Revisions
+                        .Where(r => !retainedIds.Contains(r.RevisionId))
+                        .Select(r => r.RevisionId)
+                        .Distinct(StringComparer.Ordinal)
+                ];
+                foreach (var revisionId in evicted)
+                    _revisions.Remove(PackageSchema.RevisionDocumentId(packageName, revisionId));
+                if (evicted.Count > 0)
+                    evictedRevisions.Add(new EvictedRevisions(packageName, evicted));
 
                 _docs[packageName] = new PackageDocument
                 {
@@ -234,7 +252,7 @@ internal sealed class InMemoryPackageRepository : IPackageRepository
                 trimmed++;
             }
 
-            return Task.FromResult(trimmed);
+            return Task.FromResult(new RevisionTrimResult(trimmed, evictedRevisions));
         }
     }
 

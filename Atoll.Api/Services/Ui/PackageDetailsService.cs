@@ -140,7 +140,10 @@ public sealed class PackageDetailsService(
             return new PackageDetails(metadata, null, SecurityAccessResult.Allow(), null, []);
 
         var headScan = await securityRepository.GetHeadAsync(name, ct);
+        // The retained history is authoritative: a scan row can outlive an evicted revision,
+        // and rendering it would link a revision the page itself then reports as not found.
         var scans = (await securityRepository.ListForPackageAsync(name, ct))
+            .Where(scan => head.RetainsRevision(scan.RevisionId))
             .OrderByDescending(scan => scan.IsHead)
             .ThenByDescending(scan => scan.ScannedAt)
             .ToList();

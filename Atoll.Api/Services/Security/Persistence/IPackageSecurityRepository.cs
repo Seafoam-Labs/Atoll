@@ -36,5 +36,12 @@ public interface IPackageSecurityRepository
 
     Task DeleteAsync(string packageName, string revisionId, CancellationToken ct = default);
 
+    /// <summary>
+    ///     Cascades revision eviction to scan rows. Call only after the revision content documents
+    ///     are deleted: a crash in between must leave a reclaimable orphan scan row, never a live
+    ///     revision whose scan state is gone. Empty lists are a no-op.
+    /// </summary>
+    Task DeleteRevisionsAsync(string packageName, IReadOnlyList<string> revisionIds, CancellationToken ct = default);
+
     Task DeletePackageAsync(string packageName, CancellationToken ct = default);
 }

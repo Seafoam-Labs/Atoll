@@ -293,4 +293,29 @@ public abstract class PackageSecurityRepositoryContract
             Assert.Equal(4, done.PolicyVersion);
         });
     }
+
+    [Fact]
+    public async Task DeleteRevisionsAsync_EvictedIds_RemovesOnlyThoseRows()
+    {
+        var repo = CreateRepository();
+        var ct = TestContext.Current.CancellationToken;
+        await repo.MarkPendingAsync("pkg", "rev-1", false, requiredPolicyVersion: 1, ct: ct);
+        await repo.MarkPendingAsync("pkg", "rev-2", false, requiredPolicyVersion: 1, ct: ct);
+        await repo.MarkPendingAsync("pkg", "rev-3", true, requiredPolicyVersion: 1, ct: ct);
+        await repo.MarkPendingAsync("other", "rev-1", true, requiredPolicyVersion: 1, ct: ct);
+
+        // Unknown ids are tolerated; the empty list is a no-op.
+        await repo.DeleteRevisionsAsync("pkg", ["rev-1", "rev-2", "missing"], ct);
+        await repo.DeleteRevisionsAsync("pkg", [], ct);
+
+        var deleted = await repo.GetAsync("pkg", "rev-1", ct);
+        var retained = await repo.GetAsync("pkg", "rev-3", ct);
+        var otherPackage = await repo.GetAsync("other", "rev-1", ct);
+        Assert.Multiple(() =>
+        {
+            Assert.Null(deleted);
+            Assert.NotNull(retained);
+            Assert.NotNull(otherPackage);
+        });
+    }
 }

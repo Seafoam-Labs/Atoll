@@ -371,9 +371,10 @@ package's revision ID did not change.
 
 The cap is enforced at append time, so lowering `Atoll:Mongo:MaxRevisions` only reaches packages that change
 upstream. `PackageRevisionCompactionWorker` (`Atoll.Api/Services/Packages/`) closes that gap: once per start it trims
-every package above the cap and deletes the evicted `package-revisions` documents, logging the trimmed package count.
-The pass is idempotent and scans `packages`; it does not touch bare repos, so already-materialized Git commits stay
-servable.
+every package above the cap and deletes the evicted `package-revisions` documents and their paired
+`package-security-scans` rows, logging the trimmed package count. Scan rows are deleted after the content documents,
+so a crash in between leaves a reclaimable orphan scan row rather than a live revision without scan state. The pass
+is idempotent and scans `packages`; it does not touch bare repos, so already-materialized Git commits stay servable.
 
 ### Measuring document sizes (ops)
 

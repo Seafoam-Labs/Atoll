@@ -621,14 +621,14 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
             return inner.InsertSeedAsync(doc, revision, ct);
         }
 
-        public Task AppendRevisionAsync(
+        public Task<IReadOnlyList<string>> AppendRevisionAsync(
             string packageName, PackageRevisionContentDocument revision, int maxRevisions,
             CancellationToken ct = default)
         {
             return inner.AppendRevisionAsync(packageName, revision, maxRevisions, ct);
         }
 
-        public Task<long> TrimExcessRevisionsAsync(int maxRevisions, CancellationToken ct = default)
+        public Task<RevisionTrimResult> TrimExcessRevisionsAsync(int maxRevisions, CancellationToken ct = default)
         {
             return inner.TrimExcessRevisionsAsync(maxRevisions, ct);
         }

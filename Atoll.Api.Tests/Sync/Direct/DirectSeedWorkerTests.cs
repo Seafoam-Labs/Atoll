@@ -116,14 +116,14 @@ public class DirectSeedWorkerTests
             PackageDocument doc, PackageRevisionContentDocument revision, CancellationToken ct = default)
             => throw new NotSupportedException();
 
-        public Task AppendRevisionAsync(
+        public Task<IReadOnlyList<string>> AppendRevisionAsync(
             string packageName,
             PackageRevisionContentDocument revision,
             int maxRevisions,
             CancellationToken ct = default)
             => throw new NotSupportedException();
 
-        public Task<long> TrimExcessRevisionsAsync(int maxRevisions, CancellationToken ct = default)
+        public Task<RevisionTrimResult> TrimExcessRevisionsAsync(int maxRevisions, CancellationToken ct = default)
             => throw new NotSupportedException();
 
         public Task<IReadOnlyList<PackageSyncState>> ListSyncStatesAsync(CancellationToken ct = default)

@@ -460,11 +460,13 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
         var (doc, revision) = NewSeed("pkg/shelly", "shelly");
         await _repo.InsertSeedAsync(doc, revision, CancellationToken.None);
 
+        IReadOnlyList<string> lastEvicted = [];
         for (var i = 1; i <= 10; i++)
-            await AppendAsync(
+            lastEvicted = await _repo.AppendRevisionAsync(
                 "shelly",
                 NewRevisionContent("shelly", $"rev-{i}", $"commit {i}", PkgbuildFiles("shelly", $"rev-{i}")),
-                maxRevisions);
+                maxRevisions,
+                CancellationToken.None);
 
         var head = await _repo.GetHeadAsync("shelly", CancellationToken.None);
         Assert.NotNull(head);
@@ -488,6 +490,8 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
             Assert.Equal(maxRevisions, revisionDocCount);
             Assert.All(retained, Assert.NotNull);
             Assert.All(evicted, Assert.Null);
+            // The evicted ids are reported so the caller can cascade scan-row deletion.
+            Assert.Equal(["rev-5"], lastEvicted, StringComparer.Ordinal);
         });
     }
 
@@ -546,8 +550,9 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
 
         Assert.Multiple(() =>
         {
-            Assert.Equal(1, trimmed);
-            Assert.Equal(0, secondPass);
+            Assert.Equal(1, trimmed.TrimmedPackages);
+            Assert.Equal(0, secondPass.TrimmedPackages);
+            Assert.Empty(secondPass.Evicted);
             Assert.NotNull(head);
             Assert.Equal(
                 ["rev-6", "rev-5", "rev-4", "rev-3", "rev-2"],
@@ -558,6 +563,10 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
             Assert.Null(evictedSecond);
             Assert.NotNull(retainedOldest);
             Assert.Single(untouched!.Revisions);
+            // Evicted ids are reported per package for the scan-row cascade.
+            var evicted = Assert.Single(trimmed.Evicted);
+            Assert.Equal("shelly", evicted.PackageName);
+            Assert.Equal(["rev-1", "rev-0"], evicted.RevisionIds, StringComparer.Ordinal);
         });
     }
 
@@ -575,7 +584,8 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
 
         Assert.Multiple(() =>
         {
-            Assert.Equal(0, trimmed);
+            Assert.Equal(0, trimmed.TrimmedPackages);
+            Assert.Empty(trimmed.Evicted);
             Assert.NotNull(head);
             Assert.Equal(2, head.Revisions.Count);
             Assert.Equal(2, revisionDocCount);

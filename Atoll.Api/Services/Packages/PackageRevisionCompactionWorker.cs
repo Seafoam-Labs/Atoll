@@ -1,4 +1,5 @@
 using Atoll.Api.Services.Packages.Persistence;
+using Atoll.Api.Services.Security.Persistence;
 using Microsoft.Extensions.Options;
 
 namespace Atoll.Api.Services.Packages;
@@ -9,6 +10,7 @@ namespace Atoll.Api.Services.Packages;
 /// </summary>
 public sealed class PackageRevisionCompactionWorker(
     IPackageRepository repository,
+    IPackageSecurityRepository securityRepository,
     IOptions<AtollOptions> options,
     ILogger<PackageRevisionCompactionWorker> logger)
     : BackgroundService
@@ -40,8 +42,14 @@ public sealed class PackageRevisionCompactionWorker(
         }
     }
 
-    internal Task<long> CompactAsync(CancellationToken ct)
+    internal async Task<long> CompactAsync(CancellationToken ct)
     {
-        return repository.TrimExcessRevisionsAsync(_maxRevisions, ct);
+        var result = await repository.TrimExcessRevisionsAsync(_maxRevisions, ct);
+
+        // Same cascade as append-time eviction, after the content documents are gone.
+        foreach (var evicted in result.Evicted)
+            await securityRepository.DeleteRevisionsAsync(evicted.PackageName, evicted.RevisionIds, ct);
+
+        return result.TrimmedPackages;
     }
 }

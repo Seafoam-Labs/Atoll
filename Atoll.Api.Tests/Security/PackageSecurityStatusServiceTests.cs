@@ -118,6 +118,29 @@ public class PackageSecurityStatusServiceTests
     }
 
     [Fact]
+    public async Task GetHistoryAsync_StrayScanRow_IsExcluded()
+    {
+        await SeedAsync("pkg", "rev-1", "rev-1", "rev-2");
+        await QueueAsync("pkg", "rev-1", true);
+        await QueueAsync("pkg", "rev-2", false);
+        // Orphan shape: a scan row whose revision is absent from the retained history.
+        await QueueAsync("pkg", "rev-99", false);
+
+        var history = await _service.GetHistoryAsync("pkg", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["rev-1", "rev-2"], history!.Revisions.Select(r => r.RevisionId), StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetRevisionAsync_StrayScanRow_ReturnsNull()
+    {
+        await SeedAsync("pkg", "rev-1", "rev-1");
+        await QueueAsync("pkg", "rev-99", false);
+
+        Assert.Null(await _service.GetRevisionAsync("pkg", "rev-99", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task GetRevisionAsync_UnscannedRevision_ReportsPending()
     {
         await SeedAsync("pkg", "rev-1", "rev-1", "rev-2");

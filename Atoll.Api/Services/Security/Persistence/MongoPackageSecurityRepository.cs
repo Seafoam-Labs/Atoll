@@ -321,6 +321,19 @@ public sealed class MongoPackageSecurityRepository : IPackageSecurityRepository
         await _scans.DeleteManyAsync(x => x.PackageName == packageName, ct);
     }
 
+    public async Task DeleteRevisionsAsync(
+        string packageName,
+        IReadOnlyList<string> revisionIds,
+        CancellationToken ct = default)
+    {
+        if (revisionIds.Count == 0) return;
+
+        var ids = revisionIds.Select(r => PackageSecurityScanDocument.ComposeId(packageName, r)).ToList();
+        await _scans.DeleteManyAsync(
+            Builders<PackageSecurityScanDocument>.Filter.In(x => x.Id, ids),
+            ct);
+    }
+
     /// <summary>Resets result and lease fields, moving a document back to the pending queue.</summary>
     private static UpdateDefinition<PackageSecurityScanDocument> PendingResetUpdate()
     {

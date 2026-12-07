@@ -20,7 +20,11 @@ public sealed class PackageSecurityStatusService(
         if (package is null)
             return null;
 
-        var scans = await security.ListForPackageAsync(packageName, ct);
+        // The retained history is authoritative: a scan row can outlive an evicted revision
+        // (legacy orphans, or a crash between the content delete and the scan cascade), and
+        // publishing it would list a revision the content endpoints 404 on.
+        var scans = (await security.ListForPackageAsync(packageName, ct))
+            .Where(s => package.RetainsRevision(s.RevisionId));
 
         return new PackageSecurityHistoryResponse(
             packageName,
@@ -48,11 +52,11 @@ public sealed class PackageSecurityStatusService(
         if (package is null)
             return null;
 
-        var scan = await security.GetAsync(packageName, revisionId, ct);
-        if (scan is null &&
-            !string.Equals(revisionId, package.HeadRevisionId, StringComparison.Ordinal) &&
-            package.Revisions.TrueForAll(r => !string.Equals(r.RevisionId, revisionId, StringComparison.Ordinal)))
+        // An orphan scan row must not answer for a revision the package no longer retains.
+        if (!package.RetainsRevision(revisionId))
             return null;
+
+        var scan = await security.GetAsync(packageName, revisionId, ct);
 
         return new PackageSecurityRevisionResponse(
             packageName,
@@ -77,7 +81,7 @@ public sealed class PackageSecurityStatusService(
             return null;
 
         var revision = string.IsNullOrEmpty(revisionId) ? package.HeadRevisionId : revisionId;
-        if (package.Revisions.TrueForAll(r => !string.Equals(r.RevisionId, revision, StringComparison.Ordinal)))
+        if (!package.RetainsRevision(revision))
             return null;
 
         var isHead = string.Equals(revision, package.HeadRevisionId, StringComparison.Ordinal);

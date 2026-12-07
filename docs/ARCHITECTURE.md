@@ -142,7 +142,10 @@ unhandled exceptions to RFC 9457 `ProblemDetails`):
     Indexed on `(status, requiredPolicyVersion, leaseUntil)` for the policy-aware scanner work queue,
     `(packageName, isHead)` for head lookups and package-scoped reads, and `(isHead, status, packageName)` so the
     package catalog's head-status projection and the status dashboard's per-status counts are served from the index
-    without fetching documents that carry findings.
+    without fetching documents that carry findings. A row's lifetime is bounded by its revision: append-time
+    eviction, startup compaction, and package deletion all cascade to scan rows (deleted after the revision content
+    documents, so a crash leaves a reclaimable orphan row, never a live revision without scan state). Read paths
+    intersect scan rows with `packages.revisions`, so a stray row never publishes a revision that 404s.
   - `seed-exclusions` — Records pkgbases whose revision content exceeds the 16 MiB document limit, preventing endless
     retries during seed and refresh.
   - `aur-metadata` — Copy of the AUR metadata dump, keyed by pkgname (`_id` = name) and delta-synced per refresh

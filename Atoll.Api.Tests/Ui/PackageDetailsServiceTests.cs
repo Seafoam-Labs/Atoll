@@ -61,6 +61,19 @@ public sealed class PackageDetailsServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetAsync_StrayScanRow_IsExcludedFromScans()
+    {
+        await SeedRevisionAsync("rev-1", "seed", SecurityStatus.Verified);
+        // Orphan shape: a scan row whose revision is absent from the retained history.
+        await _securityRepository.MarkPendingAsync(Name, "rev-99", false, requiredPolicyVersion: 1,
+            ct: TestContext.Current.CancellationToken);
+
+        var details = await _service.GetAsync(Name, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["rev-1"], details!.Scans.Select(scan => scan.RevisionId), StringComparer.Ordinal);
+    }
+
+    [Fact]
     public async Task GetRevisionsAsync_MarksUnscannedRevisionsWithNullStatus()
     {
         await SeedRevisionAsync("rev-1", "seed");

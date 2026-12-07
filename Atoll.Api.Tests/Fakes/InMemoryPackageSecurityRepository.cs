@@ -320,6 +320,16 @@ internal sealed class InMemoryPackageSecurityRepository : IPackageSecurityReposi
         }
     }
 
+    public Task DeleteRevisionsAsync(string packageName, IReadOnlyList<string> revisionIds, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            foreach (var revisionId in revisionIds)
+                _scans.Remove(PackageSecurityScanDocument.ComposeId(packageName, revisionId));
+            return Task.CompletedTask;
+        }
+    }
+
     public Task DeletePackageAsync(string packageName, CancellationToken ct = default)
     {
         lock (_gate)

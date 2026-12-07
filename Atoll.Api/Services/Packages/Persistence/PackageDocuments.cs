@@ -47,7 +47,24 @@ public sealed class PackageDocument
     [BsonElement("lastSyncError")]
     [BsonIgnoreIfNull]
     public string? LastSyncError { get; init; }
+
+    /// <summary>
+    ///     True when the revision is the head or still in the retained history array. This is the
+    ///     authoritative revision list: derived per-revision rows (e.g. security scans) can outlive
+    ///     an evicted revision and must be intersected with it before being published.
+    /// </summary>
+    public bool RetainsRevision(string revisionId)
+    {
+        return string.Equals(HeadRevisionId, revisionId, StringComparison.Ordinal)
+               || Revisions.Exists(r => string.Equals(r.RevisionId, revisionId, StringComparison.Ordinal));
+    }
 }
+
+/// <summary>Revision ids evicted from one package's history, for cascading derived-state cleanup.</summary>
+public sealed record EvictedRevisions(string PackageName, IReadOnlyList<string> RevisionIds);
+
+/// <summary>Outcome of a compaction pass: trimmed package count plus the evicted ids per package.</summary>
+public sealed record RevisionTrimResult(long TrimmedPackages, IReadOnlyList<EvictedRevisions> Evicted);
 
 public sealed class PackageFile
 {

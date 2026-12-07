@@ -146,7 +146,7 @@ public sealed class MongoPackageRepository : IPackageRepository
         }
     }
 
-    public async Task AppendRevisionAsync(
+    public async Task<IReadOnlyList<string>> AppendRevisionAsync(
         string packageName,
         PackageRevisionContentDocument revision,
         int maxRevisions,
@@ -187,10 +187,10 @@ public sealed class MongoPackageRepository : IPackageRepository
         if (result.MatchedCount == 0)
             throw new KeyNotFoundException($"Package '{packageName}' not found.");
 
-        await DeleteEvictedRevisionDocsAsync(packageName, doc.Revisions, revision.RevisionId, maxRevisions, ct);
+        return await DeleteEvictedRevisionDocsAsync(packageName, doc.Revisions, revision.RevisionId, maxRevisions, ct);
     }
 
-    public async Task<long> TrimExcessRevisionsAsync(int maxRevisions, CancellationToken ct = default)
+    public async Task<RevisionTrimResult> TrimExcessRevisionsAsync(int maxRevisions, CancellationToken ct = default)
     {
         // Array length is compared in an expression: no filter shape gets an index here either way,
         // and $ifNull keeps a document that lacks the field from failing the whole sweep.
@@ -205,7 +205,7 @@ public sealed class MongoPackageRepository : IPackageRepository
             .ToListAsync(ct);
 
         if (overCap.Count == 0)
-            return 0;
+            return new RevisionTrimResult(0, []);
 
         // Slice in place instead of rewriting each array: an empty $each turns the append operator
         // into a trim, and an append racing this pass keeps its newest revisions at the array head.
@@ -215,11 +215,16 @@ public sealed class MongoPackageRepository : IPackageRepository
                 p => p.Revisions, Array.Empty<PackageRevisionDocument>(), slice: maxRevisions),
             cancellationToken: ct);
 
+        var evicted = overCap
+            .Select(p => new EvictedRevisions(
+                p.PackageName,
+                [.. p.Revisions.Skip(maxRevisions).Select(r => r.RevisionId).Distinct(StringComparer.Ordinal)]))
+            .Where(e => e.RevisionIds.Count > 0)
+            .ToList();
+
         const int deleteBatchSize = 500;
-        var evictedDocIds = overCap
-            .SelectMany(p => p.Revisions
-                .Skip(maxRevisions)
-                .Select(r => PackageSchema.RevisionDocumentId(p.PackageName, r.RevisionId)))
+        var evictedDocIds = evicted
+            .SelectMany(e => e.RevisionIds.Select(r => PackageSchema.RevisionDocumentId(e.PackageName, r)))
             .ToList();
 
         foreach (var batch in evictedDocIds.Chunk(deleteBatchSize))
@@ -228,7 +233,7 @@ public sealed class MongoPackageRepository : IPackageRepository
                 Builders<PackageRevisionContentDocument>.Filter.In(r => r.Id, batch), ct);
         }
 
-        return result.MatchedCount;
+        return new RevisionTrimResult(result.MatchedCount, evicted);
     }
 
     public async Task<IReadOnlyList<PackageSyncState>> ListSyncStatesAsync(CancellationToken ct = default)
@@ -290,7 +295,7 @@ public sealed class MongoPackageRepository : IPackageRepository
             ct);
     }
 
-    private async Task DeleteEvictedRevisionDocsAsync(
+    private async Task<IReadOnlyList<string>> DeleteEvictedRevisionDocsAsync(
         string packageName,
         IReadOnlyList<PackageRevisionDocument> previousRevisions,
         string appendedRevisionId,
@@ -301,18 +306,23 @@ public sealed class MongoPackageRepository : IPackageRepository
         foreach (var revision in previousRevisions.Take(Math.Max(0, maxRevisions - 1)))
             retained.Add(revision.RevisionId);
 
-        var evictedDocIds = previousRevisions
+        var evictedRevisionIds = previousRevisions
             .Select(r => r.RevisionId)
             .Where(revisionId => !retained.Contains(revisionId))
             .Distinct(StringComparer.Ordinal)
-            .Select(revisionId => PackageSchema.RevisionDocumentId(packageName, revisionId))
             .ToList();
 
-        if (evictedDocIds.Count == 0) return;
+        if (evictedRevisionIds.Count == 0) return [];
+
+        var evictedDocIds = evictedRevisionIds
+            .Select(revisionId => PackageSchema.RevisionDocumentId(packageName, revisionId))
+            .ToList();
 
         await _revisions.DeleteManyAsync(
             Builders<PackageRevisionContentDocument>.Filter.In(r => r.Id, evictedDocIds),
             ct);
+
+        return evictedRevisionIds;
     }
 
     private void EnsureIndexes()

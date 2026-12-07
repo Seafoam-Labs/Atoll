@@ -200,7 +200,12 @@ public sealed class PackageService(
 
         PackageDocumentSizeValidator.Validate(packageName, snapshot.Content);
 
-        await repo.AppendRevisionAsync(packageName, snapshot.Content, _options.Mongo.MaxRevisions, ct);
+        var evicted = await repo.AppendRevisionAsync(packageName, snapshot.Content, _options.Mongo.MaxRevisions, ct);
+
+        // Scan rows die with their revisions. Ordered after the content-document delete inside
+        // AppendRevisionAsync so a crash in between leaves a reclaimable orphan scan row, never
+        // a live revision whose scan state was deleted.
+        await securityRepository.DeleteRevisionsAsync(packageName, evicted, ct);
 
         await securityRepository.MarkPendingAsync(packageName, snapshot.RevisionId, true, scanner.PolicyVersion, ct);
         await securityRepository.PromoteHeadAsync(packageName, snapshot.RevisionId, ct);

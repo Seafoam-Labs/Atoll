@@ -24,10 +24,19 @@ public interface IPackageRepository
 
     Task InsertSeedAsync(PackageDocument doc, PackageRevisionContentDocument revision, CancellationToken ct = default);
 
-    Task AppendRevisionAsync(string packageName, PackageRevisionContentDocument revision, int maxRevisions,
-        CancellationToken ct = default);
+    /// <summary>
+    ///     Appends a revision, trims history to <paramref name="maxRevisions" />, and deletes evicted
+    ///     content documents. Returns the evicted revision ids so the caller can cascade derived
+    ///     per-revision state (security scan rows) after the content documents are gone.
+    /// </summary>
+    Task<IReadOnlyList<string>> AppendRevisionAsync(string packageName, PackageRevisionContentDocument revision,
+        int maxRevisions, CancellationToken ct = default);
 
-    Task<long> TrimExcessRevisionsAsync(int maxRevisions, CancellationToken ct = default);
+    /// <summary>
+    ///     Trims every package above the cap and deletes evicted content documents. The result carries
+    ///     the evicted ids per package for the same derived-state cascade as <see cref="AppendRevisionAsync" />.
+    /// </summary>
+    Task<RevisionTrimResult> TrimExcessRevisionsAsync(int maxRevisions, CancellationToken ct = default);
 
     Task<IReadOnlyList<PackageSyncState>> ListSyncStatesAsync(CancellationToken ct = default);
 
