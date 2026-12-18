@@ -108,6 +108,10 @@ data "aws_ecr_repository" "app" {
 
 resource "aws_ecs_cluster" "main" {
   name = "${var.project_name}-cluster"
+
+  tags = {
+    Name = "${var.project_name}-cluster"
+  }
 }
 
 resource "aws_iam_role" "ecs_task_execution_role" {
@@ -136,6 +140,10 @@ resource "aws_iam_role_policy_attachment" "ecs_task_execution_role_policy" {
 resource "aws_cloudwatch_log_group" "ecs_logs" {
   name              = "/ecs/${var.project_name}"
   retention_in_days = 7
+
+  tags = {
+    Name = "/ecs/${var.project_name}"
+  }
 }
 
 resource "aws_ecs_task_definition" "app" {
@@ -238,6 +246,10 @@ resource "aws_ecs_task_definition" "app" {
       }
     }
   ])
+
+  tags = {
+    Name = var.project_name
+  }
 }
 
 # Application Load Balancer. Sits behind CloudFront via a VPC origin (see
@@ -287,6 +299,10 @@ resource "aws_lb_target_group" "main" {
     enabled         = false # Not needed for single instance
     cookie_duration = 86400
   }
+
+  tags = {
+    Name = "${var.project_name}-tg"
+  }
 }
 
 resource "aws_lb_listener" "http" {
@@ -297,6 +313,10 @@ resource "aws_lb_listener" "http" {
   default_action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.main.arn
+  }
+
+  tags = {
+    Name = "${var.project_name}-http"
   }
 }
 
@@ -328,4 +348,8 @@ resource "aws_ecs_service" "main" {
   health_check_grace_period_seconds = 120
 
   depends_on = [aws_lb_listener.http]
+
+  tags = {
+    Name = "${var.project_name}-service"
+  }
 }

@@ -52,6 +52,10 @@ resource "aws_docdb_cluster" "main" {
   skip_final_snapshot         = true
   allow_major_version_upgrade = true
   apply_immediately           = true
+
+  tags = {
+    Name = "${var.project_name}-docdb"
+  }
 }
 
 resource "aws_docdb_cluster_instance" "main" {
@@ -59,6 +63,10 @@ resource "aws_docdb_cluster_instance" "main" {
   cluster_identifier = aws_docdb_cluster.main.id
   engine             = "docdb"
   instance_class     = var.docdb_instance_class
+
+  tags = {
+    Name = "${var.project_name}-docdb-1"
+  }
 }
 
 locals {
@@ -76,6 +84,10 @@ locals {
 resource "aws_secretsmanager_secret" "mongo_connection_string" {
   name        = "${var.project_name}/mongo-connection-string"
   description = "MongoDB-compatible connection string for the Atoll API (Amazon DocumentDB)"
+
+  tags = {
+    Name = "${var.project_name}/mongo-connection-string"
+  }
 }
 
 resource "aws_secretsmanager_secret_version" "mongo_connection_string" {

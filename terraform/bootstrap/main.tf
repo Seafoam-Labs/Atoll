@@ -52,6 +52,10 @@ resource "aws_s3_bucket" "tfstate" {
   lifecycle {
     prevent_destroy = true
   }
+
+  tags = {
+    Name = var.state_bucket_name
+  }
 }
 
 resource "aws_s3_bucket_policy" "tfstate" {
@@ -119,6 +123,10 @@ resource "aws_ecr_repository" "app" {
   image_scanning_configuration {
     scan_on_push = true
   }
+
+  tags = {
+    Name = var.project_name
+  }
 }
 
 # --- GitHub OIDC federation (no static AWS credentials anywhere) ---
@@ -168,6 +176,10 @@ resource "aws_iam_role" "github_deploy" {
 resource "aws_iam_policy" "github_deploy" {
   name        = "${var.project_name}-github-deploy"
   description = "Permissions GitHub Actions needs to run the Atoll terraform stacks"
+
+  tags = {
+    Name = "${var.project_name}-github-deploy"
+  }
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -487,6 +499,10 @@ resource "aws_iam_role_policy_attachment" "github_deploy" {
 resource "aws_iam_policy" "github_deploy_monitoring" {
   name        = "${var.project_name}-github-deploy-monitoring"
   description = "Observability permissions GitHub Actions needs to run the Atoll terraform stack"
+
+  tags = {
+    Name = "${var.project_name}-github-deploy-monitoring"
+  }
 
   policy = jsonencode({
     Version = "2012-10-17"
