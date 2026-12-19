@@ -9,14 +9,16 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
-        <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" Version="11.0.1" />
-        <PackageReference Include="Testcontainers.MongoDb" Version="4.16.0" />
-        <PackageReference Include="xunit.v3" Version="4.0.3" />
-        <PackageReference Include="xunit.analyzers" Version="2.3.0">
+        <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" Version="11.1.0" />
+        <PackageReference Include="Testcontainers.MongoDb" Version="4.17.0" />
+        <PackageReference Include="xunit.v3" Version="4.0.4" />
+        <PackageReference Include="xunit.analyzers" Version="2.4.0">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
+        <PackageReference Update="Meziantou.Analyzer" Version="3.0.359" />
+        <PackageReference Update="Microsoft.VisualStudio.Threading.Analyzers" Version="18.13.4" />
     </ItemGroup>
 
     <ItemGroup>

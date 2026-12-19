@@ -12,22 +12,24 @@
         <PackageReference Include="Asp.Versioning.Http" Version="10.2.3" />
         <PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.2.1" />
         <PackageReference Include="Asp.Versioning.OpenApi" Version="10.2.3" />
-        <PackageReference Include="CliWrap" Version="3.10.5" />
-        <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
-        <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" Version="11.0.1" />
+        <PackageReference Include="CliWrap" Version="3.12.0" />
+        <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" Version="11.1.0" />
         <!-- Asp.Versioning.OpenApi 10.2.3 caps Microsoft.OpenApi at <3.0.0 while ASP.NET Core 11
              requires 3.x, so restore otherwise fails with NU1107. Drop this reference once
              https://github.com/dotnet/aspnet-api-versioning/issues/1239 ships an 11.x package. -->
         <PackageReference Include="Microsoft.OpenApi" Version="3.11.1" />
-        <PackageReference Include="MongoDB.Driver" Version="3.13.0" />
-        <PackageReference Include="OpenTelemetry" Version="1.20.1" />
-        <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.20.1" />
-        <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.20.1-beta.1"/>
-        <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.20.1" />
-        <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.20.2" />
-        <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.20.2" />
-        <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" Version="1.20.1" />
-        <PackageReference Include="Scalar.AspNetCore" Version="2.20.0" />
+        <PackageReference Include="MongoDB.Driver" Version="3.14.2" />
+        <PackageReference Include="OpenTelemetry" Version="1.22.0" />
+        <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+        <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.22.0-beta.1" />
+        <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+        <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
+        <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
+        <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" Version="1.22.0" />
+        <PackageReference Include="Scalar.AspNetCore" Version="3.6.0" />
+        <PackageReference Update="Meziantou.Analyzer" Version="3.0.359" />
+        <PackageReference Update="Microsoft.VisualStudio.Threading.Analyzers" Version="18.13.4" />
     </ItemGroup>
 
     <ItemGroup>
