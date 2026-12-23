@@ -129,6 +129,44 @@ resource "aws_ecr_repository" "app" {
   }
 }
 
+# Images are tagged with immutable commit SHAs. Each push produces a tagged
+# multi-arch index plus untagged child manifests and attestations, so keep a
+# rolling window of deployable images and expire the rest.
+resource "aws_ecr_lifecycle_policy" "app" {
+  repository = aws_ecr_repository.app.name
+
+  policy = jsonencode({
+    rules = [
+      {
+        rulePriority = 1
+        description  = "Expire untagged images after 1 day"
+        selection = {
+          tagStatus   = "untagged"
+          countType   = "sinceImagePushed"
+          countUnit   = "days"
+          countNumber = 1
+        }
+        action = {
+          type = "expire"
+        }
+      },
+      {
+        rulePriority = 2
+        description  = "Keep the 20 most recent tagged images"
+        selection = {
+          tagStatus      = "tagged"
+          tagPatternList = ["*"]
+          countType      = "imageCountMoreThan"
+          countNumber    = 20
+        }
+        action = {
+          type = "expire"
+        }
+      },
+    ]
+  })
+}
+
 # --- GitHub OIDC federation (no static AWS credentials anywhere) ---
 
 data "tls_certificate" "github" {
