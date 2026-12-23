@@ -10,7 +10,7 @@ GitHub, not in Terraform state, not locally). This is what makes it safe to run 
 | Piece | Location | Purpose |
 | --- | --- | --- |
 | Bootstrap stack | `terraform/bootstrap/` | One-time: state bucket, OIDC provider, deploy role |
-| Main stack | `terraform/` | ECR, ECS Fargate, API Gateway, DocumentDB, secret wiring |
+| Main stack | `terraform/` | ECR, ECS Fargate (app + otelcol sidecar), CloudFront, DocumentDB, secret wiring |
 | Pipeline | `.github/workflows/deploy.yml` | Build, plan on PRs, apply + deploy on push to `main` |
 
 ## One-time setup (new AWS account)
@@ -192,14 +192,33 @@ Not covered:
   to tag filters. The dashboard costs nothing; a manual snapshot can be tagged out of band with
   `aws docdb add-tags-to-resource`.
 
+## Observability sidecar
+
+Each ECS task runs the API and an `otelcol` sidecar
+(`otel/opentelemetry-collector-contrib:0.166.0`, pinned by digest) sharing the task's loopback
+network. The app exports OTLP/HTTP protobuf to `http://localhost:4318` for metrics, logs, and
+traces. The sidecar receives on `127.0.0.1:4318`, applies the memory limiter and batch
+processors, upserts `service.name=atoll-api`, `service.namespace=atoll`, and
+`deployment.environment.name=production`, and forwards all three signals with gzip and TLS 1.2+
+to `https://obs.seafoam-labs.org:8443`. Its `OBS_INGEST_TOKEN` comes from the
+`/seafoam-obs/atoll-ingest-token` SSM SecureString via the task definition's `secrets` block; the
+execution role is granted `ssm:GetParameters` on that ARN plus `kms:Decrypt` through SSM, so the
+token never enters this repository or Terraform state. The sidecar also sets `VL-Stream-Fields`
+so VictoriaLogs streams key on the three dotted resource attributes.
+
+The app additionally sets `OTEL_METRIC_EXPORT_INTERVAL=10000`,
+`OTEL_TRACES_SAMPLER=parentbased_traceidratio` / `OTEL_TRACES_SAMPLER_ARG=1.0`, and
+`OTEL_DOTNET_SELF_DIAGNOSTICS_SINKS=stderr`, so SDK export failures surface in CloudWatch. Both
+containers ship logs through `awslogs` to `/ecs/atoll-api`.
+
 ## Instance sizing
 
-Memory is the binding constraint, and 2 GB is the floor. The startup index refresh holds the full
-AUR metadata dump (about 120k packages) in memory while the API is already serving requests: the
-measured working set is around 1.2 GiB for the parse alone and around 1.6 GiB peak under load, and
-at 1 GB the startup parse and the catalog sort OOM. The Terraform `memory` default (2048 MiB) and
-the benchmark stack's 2G API limit are this floor, not tuning headroom; RAM above it does not buy
-request capacity.
+Memory is the binding constraint, and the API's 2 GB floor is unchanged. The startup index refresh
+holds the full AUR metadata dump (about 120k packages) in memory while the API is already serving
+requests: the measured working set is around 1.2 GiB for the parse alone and around 1.6 GiB peak
+under load, and at 1 GB the startup parse and the catalog sort OOM. The Terraform `memory` default
+is 3072 MiB to hold that ~1.6 GiB app peak plus the collector sidecar; the app itself still needs
+the 2 GB floor, and extra RAM above it does not buy request capacity.
 
 ## Background workers and failure policy
 

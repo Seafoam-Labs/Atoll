@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Atoll.Api.Services.Metrics;
 using Atoll.Api.Services.Security.Persistence;
 using Microsoft.Extensions.Options;
 using Atoll.Api.Services.Packages.Persistence;
@@ -125,11 +127,16 @@ public sealed partial class PackageSecurityWorker(
         if (claim is null)
             return false;
 
+        using var activity = AtollMetrics.StartActivity("security.scan");
+        activity?.SetTag("atoll.package.name", claim.PackageName);
+        activity?.SetTag("atoll.revision.id", claim.RevisionId);
+
         try
         {
             var revision = await packageRepository.GetRevisionAsync(claim.PackageName, claim.RevisionId, ct);
             if (revision is null)
             {
+                activity?.SetTag("atoll.security_scan.outcome", "dropped");
                 LogDroppingScanClaim(logger, claim.PackageName, claim.RevisionId);
                 await securityRepo.DeleteAsync(claim.PackageName, claim.RevisionId, ct);
                 status.RecordScanDropped();
@@ -143,10 +150,12 @@ public sealed partial class PackageSecurityWorker(
                 claim.PackageName, claim.RevisionId, _owner, result, scanner.PolicyVersion, ct);
             if (!persisted)
             {
+                activity?.SetTag("atoll.security_scan.outcome", "stale");
                 LogStaleClaim(claim);
                 return true;
             }
 
+            activity?.SetTag("atoll.security_scan.outcome", result.Status.ToString());
             status.RecordScanCompleted(result.Status);
 
             if (result.Status == SecurityStatus.Flagged)
@@ -161,6 +170,8 @@ public sealed partial class PackageSecurityWorker(
         }
         catch (Exception ex)
         {
+            activity?.SetTag("atoll.security_scan.outcome", "error");
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             logger.LogWarning(ex, "Security scan failed for {PackageName} revision {RevisionId}; marking as Error.",
                 claim.PackageName, claim.RevisionId);
             if (await TryMarkScanErrorAsync(claim))

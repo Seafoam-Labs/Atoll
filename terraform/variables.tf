@@ -23,9 +23,9 @@ variable "cpu" {
 }
 
 variable "memory" {
-  description = "Fargate instance memory to provision (in MiB); 2048 is the startup minimum for the full AUR catalog"
+  description = "Fargate instance memory to provision (in MiB); 3072 covers the ~1.6 GiB startup parse floor plus the otelcol sidecar"
   type        = string
-  default     = "2048"
+  default     = "3072"
 }
 
 variable "image_tag" {
@@ -68,6 +68,14 @@ variable "waf_rate_limit" {
   description = "Requests per viewer IP per 5-minute window before the WAF blocks them (WAF minimum is 10)"
   type        = number
   default     = 250
+}
+
+# Owned by the seafoam-obs stack; the sidecar reads it through the ECS secret
+# reference so the token never appears in this repository or Terraform state.
+variable "obs_ingest_token_parameter_arn" {
+  description = "SSM SecureString parameter ARN holding Atoll's seafoam-obs OTLP ingest bearer token"
+  type        = string
+  default     = "arn:aws:ssm:us-east-1:687285458602:parameter/seafoam-obs/atoll-ingest-token"
 }
 
 # ARN of the shared alert topic from the Buoy stack, passed by CI from the

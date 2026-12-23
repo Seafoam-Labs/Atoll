@@ -18,8 +18,6 @@ builder.Services.AddSecurityServices(builder.Configuration);
 builder.Services.AddSyncServices(builder.Configuration);
 builder.Services.AddUiServices();
 
-builder.Logging.AddOpenTelemetry();
-
 var app = builder.Build();
 
 // Apply forwarded values before middleware reads the request scheme or client IP.

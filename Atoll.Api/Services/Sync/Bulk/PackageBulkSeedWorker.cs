@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Threading.Channels;
+using Atoll.Api.Services.Metrics;
 using Atoll.Api.Services.Packages;
 using Atoll.Api.Services.Packages.Persistence;
 using Atoll.Api.Services.Sync.Direct;
@@ -59,9 +60,11 @@ public sealed class PackageBulkSeedWorker(
     internal async Task<(int packagesSeeded, int packagesSkipped, bool backedOff)> RunCycleAsync(
         int batchSize, TimeSpan batchDelay, CancellationToken stoppingToken)
     {
+        using var activity = AtollMetrics.StartActivity("bulk.seed");
         var index = indexStore.Current;
         if (index.ByNames.Count == 0)
         {
+            activity?.SetTag("atoll.bulk_seed.outcome", "index_empty");
             logger.LogDebug("Package index is empty; waiting 15 seconds before the next bulk seed cycle.");
             await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken);
             return (0, 0, backedOff: true);
@@ -83,6 +86,7 @@ public sealed class PackageBulkSeedWorker(
 
             if (missing.Count == 0)
             {
+                activity?.SetTag("atoll.bulk_seed.outcome", "already_seeded");
                 logger.LogDebug("All indexed packages are already seeded; checking for newly indexed packages in one minute.");
                 await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
                 return (0, 0, backedOff: true);
@@ -100,6 +104,7 @@ public sealed class PackageBulkSeedWorker(
 
             if (targets.Count == 0)
             {
+                activity?.SetTag("atoll.bulk_seed.outcome", "all_excluded");
                 logger.LogDebug("All missing packages are permanently excluded; waiting five minutes before the next bulk seed cycle.");
                 await Task.Delay(TimeSpan.FromMinutes(5), stoppingToken);
                 return (0, 0, backedOff: true);
@@ -243,6 +248,9 @@ public sealed class PackageBulkSeedWorker(
         }
         finally
         {
+            activity?.SetTag("atoll.bulk_seed.packages_seeded", packagesSeeded);
+            activity?.SetTag("atoll.bulk_seed.packages_skipped", packagesSkipped);
+            activity?.SetTag("atoll.bulk_seed.packages_excluded", packagesExcluded);
             status.AddPackagesSeeded(packagesSeeded);
             status.AddPackagesSkipped(packagesSkipped);
             status.AddPackagesExcluded(packagesExcluded);

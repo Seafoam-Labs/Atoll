@@ -1,11 +1,10 @@
 # CloudWatch dashboard over the metrics AWS already publishes for the resources
 # in this stack: no agent in the task, no extra cost beyond standard metrics.
 #
-# The application's own atoll_* series (see observability/grafana/atoll.json)
-# are deliberately absent — nothing in AWS scrapes /metrics or receives OTLP
-# from the Fargate task yet, so there is no collector for them to land in.
-# The one exception is the metadata-refresh EMF record, which CloudWatch Logs
-# extracts from the task's stdout (see alerting.tf).
+# The application's own atoll_* series are deliberately absent: the task ships
+# them over OTLP to seafoam-obs, not to CloudWatch. The one exception is the
+# metadata-refresh EMF record, which CloudWatch Logs extracts from the task's
+# stdout (see alerting.tf).
 
 locals {
   # ALB, ECS, and DocumentDB publish every minute. CloudFront and WAF publish

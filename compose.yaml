@@ -39,9 +39,14 @@
       - Atoll__Refresh__MaxStalenessHours=24
       - Atoll__Refresh__MirrorUrl=https://github.com/archlinux/aur
       - Atoll__Refresh__CachePath=/app/data/aur-mirror
-    # - OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4318
-    # - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
-    # - OTEL_METRIC_EXPORT_INTERVAL=10000
+      # The lgtm service below is opt-in via the observability profile; without it
+      # the exporters log connection warnings. Set OTEL_SDK_DISABLED=true to silence.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4318
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_METRIC_EXPORT_INTERVAL=10000
+      - OTEL_TRACES_SAMPLER=parentbased_traceidratio
+      - OTEL_TRACES_SAMPLER_ARG=1.0
+      - OTEL_DOTNET_SELF_DIAGNOSTICS_SINKS=stderr
     volumes:
       - atoll-data:/app/data
     depends_on:

@@ -103,11 +103,28 @@ resource "aws_iam_role_policy" "ecs_task_execution_secrets" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect = "Allow"
-        Action = ["secretsmanager:GetSecretValue"]
-        Resource = [
-          aws_secretsmanager_secret.mongo_connection_string.arn
-        ]
+        Sid      = "ReadMongoConnectionString"
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = [aws_secretsmanager_secret.mongo_connection_string.arn]
+      },
+      {
+        Sid      = "ReadObsIngestToken"
+        Effect   = "Allow"
+        Action   = ["ssm:GetParameters"]
+        Resource = [var.obs_ingest_token_parameter_arn]
+      },
+      {
+        # SecureString decryption goes through the SSM-managed key; pin the call to SSM.
+        Sid      = "DecryptObsIngestToken"
+        Effect   = "Allow"
+        Action   = ["kms:Decrypt"]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "kms:ViaService" = "ssm.${var.aws_region}.amazonaws.com"
+          }
+        }
       }
     ]
   })

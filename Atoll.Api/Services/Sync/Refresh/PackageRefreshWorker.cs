@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Threading.Channels;
+using Atoll.Api.Services.Metrics;
 using Atoll.Api.Services.Packages;
 using Atoll.Api.Services.Packages.Persistence;
 using Atoll.Api.Services.Sync.Bulk;
@@ -57,9 +58,11 @@ public sealed partial class PackageRefreshWorker(
 
     internal async Task<RefreshCycleOutcome> RunCycleAsync(CancellationToken stoppingToken)
     {
+        using var activity = AtollMetrics.StartActivity("package.refresh");
         var index = indexStore.Current;
         if (index.ByNames.Count == 0)
         {
+            activity?.SetTag("atoll.package_refresh.outcome", "index_empty");
             logger.LogDebug("Package index is empty; skipping refresh cycle.");
             return RefreshCycleOutcome.BackedOff;
         }
@@ -83,6 +86,7 @@ public sealed partial class PackageRefreshWorker(
             var states = await repo.ListSyncStatesAsync(stoppingToken);
             if (states.Count == 0)
             {
+                activity?.SetTag("atoll.package_refresh.outcome", "nothing_seeded");
                 logger.LogDebug("No seeded packages to refresh.");
                 return RefreshCycleOutcome.BackedOff;
             }
@@ -113,27 +117,7 @@ public sealed partial class PackageRefreshWorker(
             var now = DateTimeOffset.UtcNow;
             var candidates = RefreshPlan.SelectCandidates(grouped, branchHeads, now, _maxStaleness);
 
-            var ordered = candidates
-                .OrderBy(c => c.Members.Min(m => m.LastSyncSucceededAt ?? DateTimeOffset.MinValue))
-                .ToList();
-
-            var noFetch = new List<CandidatePackageBase>();
-            var needsFetch = new List<CandidatePackageBase>();
-            foreach (var candidate in ordered)
-                if (candidate.HeadUnchanged)
-                    noFetch.Add(candidate);
-                else
-                    needsFetch.Add(candidate);
-
-            var fetchSelected = new List<CandidatePackageBase>();
-            var covered = 0;
-            foreach (var candidate in needsFetch.TakeWhile(_ => covered < maxPackagesPerRun))
-            {
-                fetchSelected.Add(candidate);
-                covered += candidate.Members.Count;
-            }
-
-            var skippedDueToCap = needsFetch.Count - fetchSelected.Count;
+            var (noFetch, fetchSelected, skippedDueToCap) = SelectRefreshWork(candidates, maxPackagesPerRun);
             if (skippedDueToCap > 0)
                 logger.LogDebug(
                     "Refresh capped at {MaxPackagesPerRun} packages; {SkippedPkgBaseCount} pkgbases deferred to the next cycle.",
@@ -235,8 +219,6 @@ public sealed partial class PackageRefreshWorker(
             status.AddPackagesUnchanged(packagesUnchanged);
             status.AddPackagesSkipped(packagesSkipped);
 
-            return RefreshCycleOutcome.Completed;
-
             async Task ProduceAsync(CancellationToken produceToken)
             {
                 try
@@ -279,8 +261,40 @@ public sealed partial class PackageRefreshWorker(
         }
         finally
         {
+            activity?.SetTag("atoll.package_refresh.packages_updated", packagesUpdated);
+            activity?.SetTag("atoll.package_refresh.packages_unchanged", packagesUnchanged);
+            activity?.SetTag("atoll.package_refresh.packages_skipped", packagesSkipped);
             status.EndCycle();
         }
+
+        activity?.SetTag("atoll.package_refresh.outcome", "completed");
+        return RefreshCycleOutcome.Completed;
+    }
+
+    private static (List<CandidatePackageBase> NoFetch, List<CandidatePackageBase> FetchSelected, int SkippedDueToCap)
+        SelectRefreshWork(IReadOnlyList<CandidatePackageBase> candidates, int maxPackagesPerRun)
+    {
+        var ordered = candidates
+            .OrderBy(c => c.Members.Min(m => m.LastSyncSucceededAt ?? DateTimeOffset.MinValue))
+            .ToList();
+
+        var noFetch = new List<CandidatePackageBase>();
+        var needsFetch = new List<CandidatePackageBase>();
+        foreach (var candidate in ordered)
+            if (candidate.HeadUnchanged)
+                noFetch.Add(candidate);
+            else
+                needsFetch.Add(candidate);
+
+        var fetchSelected = new List<CandidatePackageBase>();
+        var covered = 0;
+        foreach (var candidate in needsFetch.TakeWhile(_ => covered < maxPackagesPerRun))
+        {
+            fetchSelected.Add(candidate);
+            covered += candidate.Members.Count;
+        }
+
+        return (noFetch, fetchSelected, needsFetch.Count - fetchSelected.Count);
     }
 
     private async Task<(int updated, int unchanged, int skipped)> RefreshFetchedCandidatesAsync(

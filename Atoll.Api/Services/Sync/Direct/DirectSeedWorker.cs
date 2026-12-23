@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Atoll.Api.Services.Metrics;
 using Atoll.Api.Services.Packages;
 using Atoll.Api.Services.Catalog.Indexing;
 using Microsoft.Extensions.Options;
@@ -72,10 +74,12 @@ public sealed partial class DirectSeedWorker(
 
     internal async Task<DirectSeedCycleResult> RunCycleAsync(TimeSpan seedDelay, CancellationToken stoppingToken)
     {
+        using var activity = AtollMetrics.StartActivity("direct.seed");
         var index = indexStore.Current;
 
         if (index.ByNames.Count == 0)
         {
+            activity?.SetTag("atoll.direct_seed.outcome", "index_empty");
             logger.LogDebug("Package index is empty; skipping direct seed cycle.");
             return new DirectSeedCycleResult(DirectSeedCycleOutcome.IndexEmpty, 0);
         }
@@ -85,6 +89,7 @@ public sealed partial class DirectSeedWorker(
 
         if (missing.Count == 0)
         {
+            activity?.SetTag("atoll.direct_seed.outcome", "nothing_missing");
             logger.LogDebug("All indexed packages are already seeded; skipping direct seed cycle.");
             return new DirectSeedCycleResult(DirectSeedCycleOutcome.NothingMissing, 0);
         }
@@ -102,9 +107,12 @@ public sealed partial class DirectSeedWorker(
             {
                 if (stoppingToken.IsCancellationRequested) break;
 
+                using var packageActivity = AtollMetrics.StartActivity("direct.seed.package");
+                packageActivity?.SetTag("atoll.package.name", packageName);
                 try
                 {
                     await seeder.SeedAsync(packageName, stoppingToken);
+                    packageActivity?.SetTag("atoll.seed.outcome", "seeded");
                     seeded++;
                     status.RecordSeeded();
                     LogSeededPackage(logger, packageName);
@@ -112,12 +120,15 @@ public sealed partial class DirectSeedWorker(
                 catch (PackageConflictException ex)
                 {
                     // Race condition: package was seeded between list and seed.
+                    packageActivity?.SetTag("atoll.seed.outcome", "already_present");
                     alreadyPresent++;
                     status.RecordAlreadyPresent();
                     LogAlreadySeeded(logger, ex, packageName);
                 }
                 catch (Exception ex)
                 {
+                    packageActivity?.SetTag("atoll.seed.outcome", "failed");
+                    packageActivity?.SetStatus(ActivityStatusCode.Error, ex.Message);
                     failed++;
                     status.RecordFailed();
                     logger.LogWarning(ex, "Failed to seed {PackageName}.", packageName);
@@ -128,9 +139,14 @@ public sealed partial class DirectSeedWorker(
         }
         finally
         {
+            activity?.SetTag("atoll.direct_seed.candidates", missing.Count);
+            activity?.SetTag("atoll.direct_seed.seeded", seeded);
+            activity?.SetTag("atoll.direct_seed.already_present", alreadyPresent);
+            activity?.SetTag("atoll.direct_seed.failed", failed);
             status.EndCycle();
         }
 
+        activity?.SetTag("atoll.direct_seed.outcome", "completed");
         logger.LogInformation(
             "Direct seed cycle complete: {Candidates} candidates, {Seeded} seeded, {AlreadyPresent} already seeded, {Failed} failed.",
             missing.Count, seeded, alreadyPresent, failed);

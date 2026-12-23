@@ -22,16 +22,22 @@ using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
 using IPNetwork = System.Net.IPNetwork;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 namespace Atoll.Api.Extensions;
 
 internal static class ServiceCollectionExtensions
 {
+    internal const string ServiceName = "atoll-api";
+    internal const string ServiceNamespace = "atoll";
+    internal const string DeploymentEnvironment = "production";
+
     extension(IServiceCollection services)
     {
         public IServiceCollection AddAtollOptions(IConfiguration configuration)
@@ -149,17 +155,28 @@ internal static class ServiceCollectionExtensions
 
         public IServiceCollection AddAtollObservability()
         {
+            services.TryAddSingleton(TimeProvider.System);
             services.AddSingleton<AtollMetrics>();
+            services.AddHostedService<TelemetryHeartbeat>();
 
             services.AddOpenTelemetry()
-                .ConfigureResource(resource => resource.AddService("Atoll.Api", serviceVersion: "1.0.0"))
+                .ConfigureResource(resource => ConfigureAtollResource(resource))
+                .WithLogging(_ => { }, options => options.IncludeFormattedMessage = true)
                 .UseOtlpExporter()
                 .WithMetrics(metrics => metrics
                     .AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation()
                     .AddInstrumentation(sp => sp.GetRequiredService<AtollMetrics>())
-                    .AddPrometheusExporter());
+                    .AddPrometheusExporter())
+                .WithTracing(tracing => tracing
+                    // The SignalR source carries Blazor's per-render ComponentHub callbacks,
+                    // which are noise at microsecond duration; the HTTP and Blazor circuit/route
+                    // spans stay.
+                    .AddAspNetCoreInstrumentation(options => options.EnableAspNetCoreSignalRSupport = false)
+                    .AddHttpClientInstrumentation()
+                    .AddSource(AtollMetrics.ActivitySourceName)
+                    .AddProcessor<CircuitSpanNameProcessor>());
 
             // Deferred so the subscription follows the per-host meter name
             // resolved by AtollMetrics under Testing.
@@ -292,6 +309,12 @@ internal static class ServiceCollectionExtensions
             return services;
         }
     }
+
+    internal static ResourceBuilder ConfigureAtollResource(ResourceBuilder resource) =>
+        resource
+            .AddService(ServiceName, serviceNamespace: ServiceNamespace, serviceVersion: "1.0.0",
+                autoGenerateServiceInstanceId: false)
+            .AddAttributes([new KeyValuePair<string, object>("deployment.environment.name", DeploymentEnvironment)]);
 
     private static string[] SplitProxyList(string? value) =>
         value?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? [];

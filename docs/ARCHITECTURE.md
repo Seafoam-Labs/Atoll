@@ -356,10 +356,13 @@ revision becomes the head.
 - **Configuration:** `appsettings.json` + Data Annotation validation for local dev; 12-factor environment variables for
   containers (see `compose.yaml` for an example).
 - **Logging:** ASP.NET Core structured console logging; workers log seeding progress, refresh status, and errors.
-  `Activity.Current?.Id` is captured in error logs for correlation.
-- **Metrics:** `GET /metrics` serves OpenTelemetry metrics in Prometheus exposition format. Custom `atoll_*`
-  instruments cover process uptime, search request count, index sizes (by names / provides / words), AUR refresh
-  statistics (cumulative attempts/successes/failures counters, a consecutive-failure gauge, last timestamps),
+  `Activity.Current?.Id` is captured in error logs for correlation. The OpenTelemetry logger provider also exports
+  structured records over OTLP, attaching `trace_id` / `span_id` when emitted inside a sampled activity, while the
+  console logger keeps the `awslogs` CloudWatch stream.
+- **Metrics:** `GET /metrics` still serves OpenTelemetry metrics in Prometheus exposition format. Custom `atoll_*`
+  instruments cover process uptime and a 10-second heartbeat (`atoll.process.heartbeat_age`, exported as
+  `atoll_process_heartbeat_age_seconds`), search request count, index sizes (by names / provides / words), AUR
+  refresh statistics (cumulative attempts/successes/failures counters, a consecutive-failure gauge, last timestamps),
   bulk-seed statistics, security-scan statistics (throughput, outcomes, backlog depth), and package-refresh
   statistics; ASP.NET Core request metrics, outbound HTTP client metrics (AUR / mirror fetches via
   `OpenTelemetry.Instrumentation.Http`), and built-in .NET runtime metrics are included. Alerting lives in the
@@ -368,9 +371,21 @@ revision becomes the head.
   `Atoll/MetadataRefresh` / `RefreshConsecutiveFailures` gauge to stdout as a CloudWatch embedded-metric-format
   (EMF) record once per cycle, and CloudWatch Logs extracts it from `/ecs/atoll-api` — no task role or
   `PutMetricData` call is involved.
-- **Telemetry export:** Metrics and application logs are also exported over OTLP via `UseOtlpExporter()`,
-  configured through `OTEL_EXPORTER_OTLP_*` environment variables. `compose.yaml` bundles the
-  `grafana/otel-lgtm` development stack (OTel Collector, Prometheus, Loki, Tempo, Grafana) with a provisioned
+- **Tracing:** ASP.NET Core (with SignalR support off so Blazor `ComponentHub/*` render callbacks stay out),
+  `HttpClient`, and the custom `Atoll` `ActivitySource` are enabled. Background loop families emit bounded spans
+  (`index.refresh`, `bulk.seed`, `direct.seed`, `package.refresh`, `security.scan`, `revision.compaction`, plus a
+  `direct.seed.package` child) with high-cardinality package/revision ids carried as tags only.
+  `CircuitSpanNameProcessor` renames each Blazor circuit span to the constant `Circuit`, keeping the Jaeger
+  operations index bounded. Sampling is deployment configuration (`OTEL_TRACES_SAMPLER`
+  `parentbased_traceidratio`, argument `1.0`).
+- **Telemetry export:** Resource identity is fixed at `service.name=atoll-api`, `service.namespace=atoll`, and
+  `deployment.environment.name=production`, with no auto-generated instance id. The app exports OTLP/HTTP
+  protobuf for metrics, logs, and traces to `http://localhost:4318`; in AWS the `otelcol` sidecar
+  (`otel/opentelemetry-collector-contrib:0.166.0`) receives on loopback, upserts those three resource attributes,
+  batches, and forwards all three signals with gzip and TLS to `obs.seafoam-labs.org:8443` using the
+  `OBS_INGEST_TOKEN` secret injected from `/seafoam-obs/atoll-ingest-token`. The sidecar also sets
+  `VL-Stream-Fields` so VictoriaLogs streams key on the three dotted resource attributes. `compose.yaml` bundles
+  the `grafana/otel-lgtm` development stack (OTel Collector, Prometheus, Loki, Tempo, Grafana) with a provisioned
   Atoll dashboard (`observability/grafana/`).
 - **Health:** `/health` is liveness only. There is no readiness signal - the search index may be empty on first requests
   after a cold start, and `/health` does not verify MongoDB connectivity.

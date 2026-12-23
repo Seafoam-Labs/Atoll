@@ -45,7 +45,9 @@ public sealed class PackageIndexWorker(
     /// </summary>
     internal async Task<PackageIndexRefreshOutcome> RefreshAndWarmAsync(CancellationToken ct)
     {
+        using var activity = AtollMetrics.StartActivity("index.refresh");
         var outcome = await manager.DownloadAndReloadAsync(ct);
+        activity?.SetTag("atoll.refresh.outcome", outcome.ToString());
 
         try
         {

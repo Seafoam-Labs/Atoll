@@ -12,14 +12,20 @@ namespace Atoll.Api.Services.Metrics;
 public sealed class AtollMetrics : IDisposable
 {
     public const string MeterName = "Atoll.Api";
+    public const string ActivitySourceName = "Atoll";
+
+    private static readonly ActivitySource Source = new(ActivitySourceName, "1.0.0");
 
     private readonly Meter _meter;
+    private readonly TimeProvider _time;
+    private long _heartbeat;
 
     public string ScopeName { get; }
 
     public AtollMetrics(
         IHostEnvironment environment,
         IMeterFactory meterFactory,
+        TimeProvider time,
         PackageSearchService searchService,
         PackageIndexStore indexStore,
         PackageIndexUpdater indexUpdater,
@@ -27,6 +33,8 @@ public sealed class AtollMetrics : IDisposable
         RefreshStatusStore packageRefreshStatus,
         SecurityScanStatusStore securityScanStatus)
     {
+        _time = time;
+        _heartbeat = time.GetTimestamp();
         // Metric listeners match meters by name process-wide; parallel test hosts
         // share one process, so each gets a unique meter name. Production keeps
         // the stable "Atoll.Api".
@@ -40,6 +48,12 @@ public sealed class AtollMetrics : IDisposable
             () => uptime.Elapsed.TotalSeconds,
             "s",
             "Uptime of the process in seconds.");
+
+        _meter.CreateObservableGauge(
+            "atoll.process.heartbeat_age",
+            () => _time.GetElapsedTime(Interlocked.Read(ref _heartbeat)).TotalSeconds,
+            "s",
+            "Seconds since the process last beat its telemetry heartbeat.");
 
         _meter.CreateObservableCounter(
             "atoll.search.requests.total",
@@ -146,6 +160,16 @@ public sealed class AtollMetrics : IDisposable
             "Unix time of the last finished security scan.",
             () => securityScanStatus.GetSnapshot().LastScanFinishedUtc);
     }
+
+    /// <summary>The source for background loop spans.</summary>
+    public static ActivitySource ActivitySource => Source;
+
+    /// <summary>Starts an Atoll-owned span; returns null when no listener observes the source.</summary>
+    public static Activity? StartActivity(string name, ActivityKind kind = ActivityKind.Internal) =>
+        Source.StartActivity(name, kind);
+
+    /// <summary>Resets the heartbeat age; called every ten seconds by <see cref="TelemetryHeartbeat"/>.</summary>
+    public void Beat() => Interlocked.Exchange(ref _heartbeat, _time.GetTimestamp());
 
     private static void RegisterSnapshotCounters<TSnapshot>(
         Meter meter,

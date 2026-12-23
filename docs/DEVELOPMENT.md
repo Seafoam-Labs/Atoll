@@ -91,8 +91,11 @@ docker compose --profile observability up --build
 ```
 
 Grafana: <http://localhost:3000> (`admin` / `admin`); the pre-provisioned "Atoll" dashboard is
-set as home. Uncomment the `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_METRIC_EXPORT_INTERVAL`
-lines in `compose.yaml` to point the app at it.
+set as home. The compose app exports metrics, logs, and traces to `http://lgtm:4318` with a
+10-second metric interval, `parentbased_traceidratio` sampling at `1.0`, and stderr SDK
+self-diagnostics. Without the `observability` profile the `lgtm` hostname does not resolve and
+the exporters log connection warnings; set `OTEL_SDK_DISABLED=true` for a run without
+telemetry.
 
 > `app.min.css` is built by the `Atoll.Api` Dockerfile (the image pins its own `tailwindcss`
 > binary), so the Docker build does not need your local CLI. The generated file is gitignored.

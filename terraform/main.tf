@@ -146,6 +146,58 @@ resource "aws_cloudwatch_log_group" "ecs_logs" {
   }
 }
 
+locals {
+  # Inline collector config: the app exports OTLP to loopback, and the sidecar
+  # owns the seafoam-obs endpoints, bearer token, stream fields, batching and
+  # resource identity. "$${...}" escapes Terraform interpolation so the
+  # collector sees ${env:OBS_INGEST_TOKEN}.
+  otelcol_config = <<-EOT
+    receivers:
+      otlp:
+        protocols:
+          http:
+            endpoint: 127.0.0.1:4318
+    processors:
+      memory_limiter:
+        check_interval: 1s
+        limit_mib: 256
+        spike_limit_mib: 64
+      batch:
+        timeout: 5s
+        send_batch_size: 512
+      resource/atoll:
+        attributes:
+          - {key: service.name, value: atoll-api, action: upsert}
+          - {key: service.namespace, value: atoll, action: upsert}
+          - {key: deployment.environment.name, value: production, action: upsert}
+    exporters:
+      otlp_http/seafoam:
+        metrics_endpoint: https://obs.seafoam-labs.org:8443/metrics/insert/opentelemetry/v1/metrics
+        logs_endpoint: https://obs.seafoam-labs.org:8443/logs/insert/opentelemetry/v1/logs
+        traces_endpoint: https://obs.seafoam-labs.org:8443/traces/insert/opentelemetry/v1/traces
+        compression: gzip
+        tls:
+          min_version: "1.2"
+        headers:
+          Authorization: "Bearer $${env:OBS_INGEST_TOKEN}"
+          VL-Stream-Fields: "service.name,service.namespace,deployment.environment.name"
+    service:
+      pipelines:
+        metrics:
+          receivers: [otlp]
+          processors: [memory_limiter, resource/atoll, batch]
+          exporters: [otlp_http/seafoam]
+        logs:
+          receivers: [otlp]
+          processors: [memory_limiter, resource/atoll, batch]
+          exporters: [otlp_http/seafoam]
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, resource/atoll, batch]
+          exporters: [otlp_http/seafoam]
+  EOT
+}
+
 resource "aws_ecs_task_definition" "app" {
   family                   = var.project_name
   network_mode             = "awsvpc"
@@ -221,6 +273,30 @@ resource "aws_ecs_task_definition" "app" {
         {
           name  = "Atoll__Mongo__MaxRevisions"
           value = "5"
+        },
+        {
+          name  = "OTEL_EXPORTER_OTLP_ENDPOINT"
+          value = "http://localhost:4318"
+        },
+        {
+          name  = "OTEL_EXPORTER_OTLP_PROTOCOL"
+          value = "http/protobuf"
+        },
+        {
+          name  = "OTEL_METRIC_EXPORT_INTERVAL"
+          value = "10000"
+        },
+        {
+          name  = "OTEL_TRACES_SAMPLER"
+          value = "parentbased_traceidratio"
+        },
+        {
+          name  = "OTEL_TRACES_SAMPLER_ARG"
+          value = "1.0"
+        },
+        {
+          name  = "OTEL_DOTNET_SELF_DIAGNOSTICS_SINKS"
+          value = "stderr"
         }
       ]
       secrets = [
@@ -243,6 +319,32 @@ resource "aws_ecs_task_definition" "app" {
         timeout     = 5
         retries     = 3
         startPeriod = 30
+      }
+    },
+    {
+      name      = "otelcol"
+      image     = "otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f"
+      essential = false
+      command   = ["--config=env:OTELCOL_CONFIG"]
+      environment = [
+        {
+          name  = "OTELCOL_CONFIG"
+          value = local.otelcol_config
+        }
+      ]
+      secrets = [
+        {
+          name      = "OBS_INGEST_TOKEN"
+          valueFrom = var.obs_ingest_token_parameter_arn
+        }
+      ]
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = aws_cloudwatch_log_group.ecs_logs.name
+          "awslogs-region"        = var.aws_region
+          "awslogs-stream-prefix" = "ecs"
+        }
       }
     }
   ])

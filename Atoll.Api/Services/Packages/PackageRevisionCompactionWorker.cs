@@ -1,3 +1,4 @@
+using Atoll.Api.Services.Metrics;
 using Atoll.Api.Services.Packages.Persistence;
 using Atoll.Api.Services.Security.Persistence;
 using Microsoft.Extensions.Options;
@@ -44,12 +45,14 @@ public sealed class PackageRevisionCompactionWorker(
 
     internal async Task<long> CompactAsync(CancellationToken ct)
     {
+        using var activity = AtollMetrics.StartActivity("revision.compaction");
         var result = await repository.TrimExcessRevisionsAsync(_maxRevisions, ct);
 
         // Same cascade as append-time eviction, after the content documents are gone.
         foreach (var evicted in result.Evicted)
             await securityRepository.DeleteRevisionsAsync(evicted.PackageName, evicted.RevisionIds, ct);
 
+        activity?.SetTag("atoll.revision_compaction.trimmed_packages", result.TrimmedPackages);
         return result.TrimmedPackages;
     }
 }

@@ -1,4 +1,5 @@
 using Atoll.Api.Extensions;
+using Atoll.Api.Services.Metrics;
 using Atoll.Api.Services.Sync.Bulk;
 using Atoll.Api.Services.Sync.Direct;
 using Atoll.Api.Services.Sync.Mirror;
@@ -71,6 +72,7 @@ public class ServiceCollectionExtensionsTests
         var hosted = factory.HostedServiceTypes;
         Assert.Multiple(() =>
         {
+            Assert.Contains(typeof(TelemetryHeartbeat), hosted);
             Assert.Contains(typeof(PackageSecurityWorker), hosted);
             Assert.Contains(typeof(PackageIndexWorker), hosted);
 
