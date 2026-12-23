@@ -105,19 +105,19 @@ telemetry.
 Fast tests (no Docker, no MongoDB, no Git binary):
 
 ```bash
-dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --filter-not-trait "Category=RequiresGit" --filter-not-trait "Category=RequiresMongo"
+dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --treenode-filter "/*/*/*/*[(Category!=RequiresGit)&(Category!=RequiresMongo)]"
 ```
 
 Git-backed tests (needs system `git` CLI on `PATH`):
 
 ```bash
-dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --filter-trait "Category=RequiresGit"
+dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --treenode-filter "/*/*/*/*[Category=RequiresGit]"
 ```
 
 Mongo-backed tests (needs a MongoDB; the bundled compose one works):
 
 ```bash
-dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --filter-trait "Category=RequiresMongo"
+dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --treenode-filter "/*/*/*/*[Category=RequiresMongo]"
 ```
 
 Full suite:

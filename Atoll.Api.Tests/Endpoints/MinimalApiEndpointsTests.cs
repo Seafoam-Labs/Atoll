@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Atoll.Api.Tests.Support;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Endpoints;
 
@@ -22,30 +22,30 @@ public sealed class MinimalApiEndpointsTests : IDisposable
         _factory.Dispose();
     }
 
-    [Fact]
+    [Test]
     public async Task GetHealth_WithHeadVerb_ReturnsOk()
     {
-        var get = await _client.GetAsync("/health", TestContext.Current.CancellationToken);
-        var head = await _client.SendAsync(new HttpRequestMessage(HttpMethod.Head, "/health"), TestContext.Current.CancellationToken);
+        var get = await _client.GetAsync("/health", TestContext.Current!.Execution.CancellationToken);
+        var head = await _client.SendAsync(new HttpRequestMessage(HttpMethod.Head, "/health"), TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, get.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, head.StatusCode);
+        await Assert.That(get.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(head.StatusCode).IsEqualTo(HttpStatusCode.OK);
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1Search_NameProvidesAndWordsQueries_ReturnExpectedNames()
     {
         var byName = await SearchNamesAsync("query=portable-kit,not-real");
         var byProvides = await SearchNamesAsync("query=shelly&by=provides");
         var byWords = await SearchNamesAsync("query=handheld,portable&by=words");
 
-        Assert.Equal(["portable-kit"], byName, StringComparer.Ordinal);
-        Assert.Equal(["shelly-bin"], byProvides, StringComparer.Ordinal);
+        await Assert.That(byName).IsEquivalentTo(["portable-kit"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        await Assert.That(byProvides).IsEquivalentTo(["shelly-bin"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
         // Words orders by votes descending: portable-pro carries 20, portable-kit 5.
-        Assert.Equal(["portable-pro", "portable-kit"], byWords, StringComparer.Ordinal);
+        await Assert.That(byWords).IsEquivalentTo(["portable-pro", "portable-kit"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1Search_ByName_IsExactCaseSensitiveAndSubstringFree()
     {
         var exact = await SearchNamesAsync("by=name&query=shelly-bin");
@@ -54,26 +54,26 @@ public sealed class MinimalApiEndpointsTests : IDisposable
         var providesValue = await SearchNamesAsync("by=name&query=shelly");
         var unknown = await SearchNamesAsync("by=name&query=not-real");
 
-        Assert.Equal(["shelly-bin"], exact, StringComparer.Ordinal);
-        Assert.Empty(wrongCase);
-        Assert.Empty(nearMissPrefix);
-        Assert.Empty(providesValue);
-        Assert.Empty(unknown);
+        await Assert.That(exact).IsEquivalentTo(["shelly-bin"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        await Assert.That(wrongCase).IsEmpty();
+        await Assert.That(nearMissPrefix).IsEmpty();
+        await Assert.That(providesValue).IsEmpty();
+        await Assert.That(unknown).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1Search_ByWords_RequiresEveryToken()
     {
         var allTokens = await SearchNamesAsync("by=words&query=handheld,emulator");
         var missingToken = await SearchNamesAsync("by=words&query=handheld,missing");
         var wrongCase = await SearchNamesAsync("by=words&query=Handheld");
 
-        Assert.Equal(["portable-pro"], allTokens, StringComparer.Ordinal);
-        Assert.Empty(missingToken);
-        Assert.Empty(wrongCase);
+        await Assert.That(allTokens).IsEquivalentTo(["portable-pro"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        await Assert.That(missingToken).IsEmpty();
+        await Assert.That(wrongCase).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1Search_ByProvides_IsExactAndFallsBackToSelfName()
     {
         var exact = await SearchNamesAsync("by=provides&query=shelly");
@@ -82,14 +82,14 @@ public sealed class MinimalApiEndpointsTests : IDisposable
         var explicitSelfName = await SearchNamesAsync("by=provides&query=shelly-bin");
         var unknown = await SearchNamesAsync("by=provides&query=not-real");
 
-        Assert.Equal(["shelly-bin"], exact, StringComparer.Ordinal);
-        Assert.Empty(nearMissPrefix);
-        Assert.Equal(["portable-kit"], selfNameFallback, StringComparer.Ordinal);
-        Assert.Empty(explicitSelfName);
-        Assert.Empty(unknown);
+        await Assert.That(exact).IsEquivalentTo(["shelly-bin"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        await Assert.That(nearMissPrefix).IsEmpty();
+        await Assert.That(selfNameFallback).IsEquivalentTo(["portable-kit"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        await Assert.That(explicitSelfName).IsEmpty();
+        await Assert.That(unknown).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1Search_QueryBinding_PinsSpacesEncodingRepeatsAndEmpties()
     {
         // Legacy modes never treat a space as a separator; "portable kit" stays one literal key.
@@ -103,27 +103,27 @@ public sealed class MinimalApiEndpointsTests : IDisposable
         var emptySegments = await SearchNamesAsync("by=name&query=%2C%2C%20");
         var missing = await SearchNamesAsync("by=name");
 
-        Assert.Empty(space);
-        Assert.Equal(["portable-kit"], encodedComma, StringComparer.Ordinal);
-        Assert.Equal(["shelly-bin"], encodedName, StringComparer.Ordinal);
-        Assert.Equal(["portable-kit"], repeated, StringComparer.Ordinal);
-        Assert.Empty(empty);
-        Assert.Empty(emptySegments);
-        Assert.Empty(missing);
+        await Assert.That(space).IsEmpty();
+        await Assert.That(encodedComma).IsEquivalentTo(["portable-kit"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        await Assert.That(encodedName).IsEquivalentTo(["shelly-bin"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        await Assert.That(repeated).IsEquivalentTo(["portable-kit"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        await Assert.That(empty).IsEmpty();
+        await Assert.That(emptySegments).IsEmpty();
+        await Assert.That(missing).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1Search_RepeatedByValues_CombineAsFlags()
     {
         // "name,words" ORs to Words because Name is 0; an undefined combination is rejected instead.
         var collapsed = await SearchNamesAsync("query=handheld&by=name&by=words");
-        var undefined = await _client.GetAsync("/v1/search?query=handheld&by=provides&by=words", TestContext.Current.CancellationToken);
+        var undefined = await _client.GetAsync("/v1/search?query=handheld&by=provides&by=words", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(["portable-pro", "portable-kit"], collapsed, StringComparer.Ordinal);
-        Assert.Equal(HttpStatusCode.BadRequest, undefined.StatusCode);
+        await Assert.That(collapsed).IsEquivalentTo(["portable-pro", "portable-kit"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        await Assert.That(undefined.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1Search_ByRelevance_ServesRankedBareArray()
     {
         var portable = await SearchNamesAsync("query=portable&by=relevance");
@@ -132,20 +132,20 @@ public sealed class MinimalApiEndpointsTests : IDisposable
         var token = await SearchNamesAsync("query=kit&by=relevance");
         var noHit = await SearchNamesAsync("query=brwose&by=relevance");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // Exact provides (portable-pro) outranks the name prefix (portable-kit).
-            Assert.Equal(["portable-pro", "portable-kit"], portable, StringComparer.Ordinal);
+            await Assert.That(portable).IsEquivalentTo(["portable-pro", "portable-kit"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
             // Case-insensitive name match still finds shelly-bin while case-sensitive provides misses.
-            Assert.Equal(["shelly-bin"], upperCase, StringComparer.Ordinal);
+            await Assert.That(upperCase).IsEquivalentTo(["shelly-bin"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
             // Pure word-posting tie broken by votes descending (portable-pro 20, portable-kit 5).
-            Assert.Equal(["portable-pro", "portable-kit"], wordTie, StringComparer.Ordinal);
-            Assert.Equal(["portable-kit"], token, StringComparer.Ordinal);
-            Assert.Empty(noHit);
-        });
+            await Assert.That(wordTie).IsEquivalentTo(["portable-pro", "portable-kit"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(token).IsEquivalentTo(["portable-kit"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(noHit).IsEmpty();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1Search_PlusSeparatorAndLiteralPlus_RankIdentically()
     {
         // QueryStringEnumerable.Decode turns '+' into a space before unescaping, so "portable+pro" is
@@ -154,92 +154,89 @@ public sealed class MinimalApiEndpointsTests : IDisposable
         var plusAsSeparator = await SearchNamesAsync("query=portable+pro&by=relevance");
         var plusAsLiteral = await SearchNamesAsync("query=portable%2Bpro&by=relevance");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // Two-term coverage ranks portable-pro (both terms) above portable-kit (prefix only).
-            Assert.Equal(["portable-pro", "portable-kit"], plusAsSeparator, StringComparer.Ordinal);
-            Assert.Equal(["portable-pro", "portable-kit"], plusAsLiteral, StringComparer.Ordinal);
-        });
+            await Assert.That(plusAsSeparator).IsEquivalentTo(["portable-pro", "portable-kit"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(plusAsLiteral).IsEquivalentTo(["portable-pro", "portable-kit"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1Search_RelevanceItem_OmitsScoreAndTierFields()
     {
-        var response = await _client.GetAsync("/v1/search?query=portable&by=relevance", TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/v1/search?query=portable&by=relevance", TestContext.Current!.Execution.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
         using var document = JsonDocument.Parse(body);
         var first = document.RootElement[0];
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(JsonValueKind.Array, document.RootElement.ValueKind);
-            Assert.True(first.TryGetProperty("name", out _));
-            Assert.False(first.TryGetProperty("score", out _));
-            Assert.False(first.TryGetProperty("tier", out _));
-        });
+            await Assert.That(document.RootElement.ValueKind).IsEqualTo(JsonValueKind.Array);
+            await Assert.That(first.TryGetProperty("name", out _)).IsTrue();
+            await Assert.That(first.TryGetProperty("score", out _)).IsFalse();
+            await Assert.That(first.TryGetProperty("tier", out _)).IsFalse();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1Search_RelevanceQueryOverBound_ReturnsProblemDetails400()
     {
         var overBound = new string('a', 257);
 
-        var response = await _client.GetAsync($"/v1/search?query={overBound}&by=relevance", TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync($"/v1/search?query={overBound}&by=relevance", TestContext.Current!.Execution.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
         // GlobalExceptionHandler maps ArgumentOutOfRangeException to ProblemDetails, message as title;
         // the message carries the framework's "(Parameter 'raw') / Actual value was 257." suffix.
         using var document = JsonDocument.Parse(body);
-        Assert.StartsWith(
-            "Relevance query must be at most 256 characters.",
-            document.RootElement.GetProperty("title").GetString(),
-            StringComparison.Ordinal);
+        await Assert.That(document.RootElement.GetProperty("title").GetString()).StartsWith("Relevance query must be at most 256 characters.");
     }
 
-    [Fact]
+    [Test]
     public async Task MapEndpoints_UnknownByValueAndUnknownRoute_Return400And404()
     {
-        var invalidBy = await _client.GetAsync("/v1/search?query=shelly&by=unknown", TestContext.Current.CancellationToken);
-        var unknown = await _client.GetAsync("/does-not-exist", TestContext.Current.CancellationToken);
+        var invalidBy = await _client.GetAsync("/v1/search?query=shelly&by=unknown", TestContext.Current!.Execution.CancellationToken);
+        var unknown = await _client.GetAsync("/does-not-exist", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.BadRequest, invalidBy.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        await Assert.That(invalidBy.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        await Assert.That(unknown.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
     }
 
-    [Fact]
+    [Test]
     public async Task GetMetrics_AfterSearch_ExposesPrometheusAndAtollSamples()
     {
-        _ = await _client.GetAsync("/v1/search?query=portable-kit", TestContext.Current.CancellationToken);
+        _ = await _client.GetAsync("/v1/search?query=portable-kit", TestContext.Current!.Execution.CancellationToken);
 
-        var response = await _client.GetAsync("/metrics", TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/metrics", TestContext.Current!.Execution.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("text/plain", response.Content.Headers.ContentType?.MediaType);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo("text/plain");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // The search request above is counted, and the sample index has 3 names / 3 provides.
-            Assert.Matches(@"atoll_search_requests_total\{[^}]*\} [1-9]", body);
-            Assert.Matches("""atoll_index_size\{[^}]*index="names"[^}]*\} 3""", body);
-            Assert.Matches("""atoll_index_size\{[^}]*index="provides"[^}]*\} 3""", body);
-            Assert.Matches("""atoll_index_size\{[^}]*index="words"[^}]*\} [1-9]""", body);
+            await Assert.That(body).Matches(@"atoll_search_requests_total\{[^}]*\} [1-9]");
+            await Assert.That(body).Matches("""atoll_index_size\{[^}]*index="names"[^}]*\} 3""");
+            await Assert.That(body).Matches("""atoll_index_size\{[^}]*index="provides"[^}]*\} 3""");
+            await Assert.That(body).Matches("""atoll_index_size\{[^}]*index="words"[^}]*\} [1-9]""");
 
             // Uptime gauge plus ASP.NET Core request metrics from instrumentation.
-            Assert.Contains("atoll_process_uptime_seconds", body, StringComparison.Ordinal);
-            Assert.Contains("http_server_request_duration_seconds", body, StringComparison.Ordinal);
-        });
+            await Assert.That(body).Contains("atoll_process_uptime_seconds");
+            await Assert.That(body).Contains("http_server_request_duration_seconds");
+        }
     }
 
     private async Task<string[]> SearchNamesAsync(string queryString)
     {
-        var response = await _client.GetAsync($"/v1/search?{queryString}", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var response = await _client.GetAsync($"/v1/search?{queryString}", TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
 
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
         using var document = JsonDocument.Parse(body);
         return
         [

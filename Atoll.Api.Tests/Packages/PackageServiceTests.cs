@@ -1,3 +1,4 @@
+using System.IO;
 using Atoll.Api.Services.Packages;
 using Atoll.Api.Services.Catalog;
 using Atoll.Api.Services.Catalog.Indexing;
@@ -9,8 +10,8 @@ using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit;
 using Atoll.Api.Services.Packages.Persistence;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Packages;
 
@@ -41,7 +42,7 @@ public class PackageServiceTests
     private static async Task<SearchIndexData> LoadIndexAsync(string packagesJson)
     {
         var path = Path.Combine(Path.GetTempPath(), $"atoll-sort-test-{Guid.NewGuid():N}.json");
-        await File.WriteAllTextAsync(path, packagesJson, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(path, packagesJson, TestContext.Current!.Execution.CancellationToken);
         try
         {
             return await PackageIndexBuilder.LoadAsync(path, CancellationToken.None);
@@ -65,7 +66,7 @@ public class PackageServiceTests
             [], [], [], [], [], [], [], []);
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_AfterSeed_ReturnsFiles()
     {
         var repo = new InMemoryPackageRepository();
@@ -74,16 +75,16 @@ public class PackageServiceTests
         await service.SeedFilesAsync("shelly", SampleFiles);
         var files = await service.GetAsync("shelly");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equivalent(SampleFiles.Keys, files.Files.Keys, strict: true);
-            Assert.Equal("pkgname=shelly\npkgver=1.0\n", files.Files["PKGBUILD"]);
-            Assert.Equal("pkgname = shelly\n", files.Files[".SRCINFO"]);
-            Assert.Null(files.BinaryFiles);
-        });
+            await Assert.That(files.Files.Keys).IsEquivalentTo(SampleFiles.Keys);
+            await Assert.That(files.Files["PKGBUILD"]).IsEqualTo("pkgname=shelly\npkgver=1.0\n");
+            await Assert.That(files.Files[".SRCINFO"]).IsEqualTo("pkgname = shelly\n");
+            await Assert.That(files.BinaryFiles).IsNull();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_BinaryFile_MovesToBinaryFiles()
     {
         var repo = new InMemoryPackageRepository();
@@ -98,15 +99,15 @@ public class PackageServiceTests
         await service.SeedFilesAsync("shelly", files);
         var result = await service.GetAsync("shelly");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("pkgname=shelly\n", result.Files["PKGBUILD"]);
-            Assert.False(result.Files.ContainsKey("icon64.png"));
-            Assert.Equal(png, result.BinaryFiles!["icon64.png"]);
-        });
+            await Assert.That(result.Files["PKGBUILD"]).IsEqualTo("pkgname=shelly\n");
+            await Assert.That(result.Files.ContainsKey("icon64.png")).IsFalse();
+            await Assert.That(result.BinaryFiles!["icon64.png"]).IsEquivalentTo(png, CollectionOrdering.Matching);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_ValidUtf8WithNul_StaysInTextFiles()
     {
         var repo = new InMemoryPackageRepository();
@@ -119,14 +120,14 @@ public class PackageServiceTests
         await service.SeedFilesAsync("shelly", files);
         var result = await service.GetAsync("shelly");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("abc\0def", result.Files["blob.txt"]);
-            Assert.Null(result.BinaryFiles);
-        });
+            await Assert.That(result.Files["blob.txt"]).IsEqualTo("abc\0def");
+            await Assert.That(result.BinaryFiles).IsNull();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetHistoryAsync_AfterSeed_ReturnsOneRevision()
     {
         var repo = new InMemoryPackageRepository();
@@ -135,16 +136,16 @@ public class PackageServiceTests
         await service.SeedFilesAsync("shelly", SampleFiles);
         var history = await service.GetHistoryAsync("shelly");
 
-        Assert.Multiple(() =>
+        var revision = await Assert.That(history).HasSingleItem();
+        using (Assert.Multiple())
         {
-            var revision = Assert.Single(history);
-            Assert.Equal(64, revision.Sha.Length);
-            Assert.Equal("aur", revision.Author);
-            Assert.Equal("seed from AUR", revision.Message);
-        });
+            await Assert.That(revision.Sha.Length).IsEqualTo(64);
+            await Assert.That(revision.Author).IsEqualTo("aur");
+            await Assert.That(revision.Message).IsEqualTo("seed from AUR");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_SeededRevisionSha_ReturnsFiles()
     {
         var repo = new InMemoryPackageRepository();
@@ -156,14 +157,14 @@ public class PackageServiceTests
 
         var byRevision = await service.GetAsync("shelly", sha);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equivalent(SampleFiles.Keys, byRevision.Files.Keys, strict: true);
-            Assert.Equal("pkgname=shelly\npkgver=1.0\n", byRevision.Files["PKGBUILD"]);
-        });
+            await Assert.That(byRevision.Files.Keys).IsEquivalentTo(SampleFiles.Keys);
+            await Assert.That(byRevision.Files["PKGBUILD"]).IsEqualTo("pkgname=shelly\npkgver=1.0\n");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task SeedFilesAsync_ExistingPackage_ThrowsPackageConflict()
     {
         var repo = new InMemoryPackageRepository();
@@ -171,12 +172,12 @@ public class PackageServiceTests
 
         await service.SeedFilesAsync("shelly", SampleFiles);
 
-        var ex = await Assert.ThrowsAsync<PackageConflictException>(async () => await service.SeedFilesAsync("shelly", SampleFiles));
+        var ex = (await Assert.ThrowsExactlyAsync<PackageConflictException>(async () => await service.SeedFilesAsync("shelly", SampleFiles)))!;
 
-        Assert.Equal("shelly", ex.PackageName);
+        await Assert.That(ex.PackageName).IsEqualTo("shelly");
     }
 
-    [Fact]
+    [Test]
     public async Task SeedFilesAsync_OversizedFile_Throws()
     {
         var repo = new InMemoryPackageRepository();
@@ -191,13 +192,13 @@ public class PackageServiceTests
             ["big.bin"] = new('x', 2_048)
         }.AsByteFiles();
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () => await service.SeedFilesAsync("big-pkg", big));
+        var ex = (await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await service.SeedFilesAsync("big-pkg", big)))!;
 
-        Assert.Contains("big.bin", ex.Message, StringComparison.Ordinal);
-        Assert.False(await repo.ExistsAsync("big-pkg", TestContext.Current.CancellationToken));
+        await Assert.That(ex.Message).Contains("big.bin");
+        await Assert.That(await repo.ExistsAsync("big-pkg", TestContext.Current!.Execution.CancellationToken)).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task SeedFilesAsync_DocumentOverMongoLimit_ThrowsTypedExceptionBeforeInsert()
     {
         var repo = new InMemoryPackageRepository();
@@ -212,18 +213,18 @@ public class PackageServiceTests
             ["large-2.txt"] = new('x', 9_000_000)
         }.AsByteFiles();
 
-        var ex = await Assert.ThrowsAsync<PackageDocumentTooLargeException>(async () => await service.SeedFilesAsync("too-large", files));
-        var packageExists = await repo.ExistsAsync("too-large", TestContext.Current.CancellationToken);
+        var ex = (await Assert.ThrowsExactlyAsync<PackageDocumentTooLargeException>(async () => await service.SeedFilesAsync("too-large", files)))!;
+        var packageExists = await repo.ExistsAsync("too-large", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("too-large", ex.PackageName);
-            Assert.True(ex.SerializedSizeBytes > ex.MaxDocumentSizeBytes);
-            Assert.False(packageExists);
-        });
+            await Assert.That(ex.PackageName).IsEqualTo("too-large");
+            await Assert.That(ex.SerializedSizeBytes > ex.MaxDocumentSizeBytes).IsTrue();
+            await Assert.That(packageExists).IsFalse();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task AppendRevisionFromUpstreamAsync_OversizedSnapshot_ThrowsBeforeWrite()
     {
         var repo = new InMemoryPackageRepository();
@@ -241,41 +242,41 @@ public class PackageServiceTests
             ["large-2.txt"] = new('x', 9_000_000)
         }.AsByteFiles();
 
-        await Assert.ThrowsAsync<PackageDocumentTooLargeException>(async () =>
-            await service.AppendRevisionFromUpstreamAsync("pkg", oversizedFiles, TestContext.Current.CancellationToken));
+        await Assert.ThrowsExactlyAsync<PackageDocumentTooLargeException>(async () =>
+            await service.AppendRevisionFromUpstreamAsync("pkg", oversizedFiles, TestContext.Current!.Execution.CancellationToken));
         var afterHistory = await service.GetHistoryAsync("pkg");
-        var packageExists = await repo.ExistsAsync("pkg", TestContext.Current.CancellationToken);
+        var packageExists = await repo.ExistsAsync("pkg", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        var revision = await Assert.That(afterHistory).HasSingleItem();
+        using (Assert.Multiple())
         {
-            var revision = Assert.Single(afterHistory);
-            Assert.Equal(originalHead, revision.Sha);
-            Assert.True(packageExists);
-        });
+            await Assert.That(revision.Sha).IsEqualTo(originalHead);
+            await Assert.That(packageExists).IsTrue();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_AfterDelete_ThrowsNotFound()
     {
         var repo = new InMemoryPackageRepository();
         var service = CreateService(repo);
 
         await service.SeedFilesAsync("shelly", SampleFiles);
-        await service.DeleteAsync("shelly", TestContext.Current.CancellationToken);
+        await service.DeleteAsync("shelly", TestContext.Current!.Execution.CancellationToken);
 
-        await Assert.ThrowsAsync<KeyNotFoundException>(async () => await service.GetAsync("shelly"));
+        await Assert.ThrowsExactlyAsync<KeyNotFoundException>(async () => await service.GetAsync("shelly"));
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_UnknownPackage_ThrowsNotFound()
     {
         var repo = new InMemoryPackageRepository();
         var service = CreateService(repo);
 
-        await Assert.ThrowsAsync<KeyNotFoundException>(async () => await service.GetAsync("missing"));
+        await Assert.ThrowsExactlyAsync<KeyNotFoundException>(async () => await service.GetAsync("missing"));
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_UnknownRevision_ThrowsNotFound()
     {
         var repo = new InMemoryPackageRepository();
@@ -283,10 +284,10 @@ public class PackageServiceTests
 
         await service.SeedFilesAsync("shelly", SampleFiles);
 
-        await Assert.ThrowsAsync<KeyNotFoundException>(async () => await service.GetAsync("shelly", "deadbeef"));
+        await Assert.ThrowsExactlyAsync<KeyNotFoundException>(async () => await service.GetAsync("shelly", "deadbeef"));
     }
 
-    [Fact]
+    [Test]
     public async Task ListAsync_SeededPackages_ReturnsNames()
     {
         var repo = new InMemoryPackageRepository();
@@ -297,10 +298,10 @@ public class PackageServiceTests
 
         var names = await service.ListAsync();
 
-        Assert.Equivalent(new[] { "shelly", "other" }, names, strict: true);
+        await Assert.That(names).IsEquivalentTo(new[] { "shelly", "other" });
     }
 
-    [Fact]
+    [Test]
     public async Task GetIndexPageAsync_VotesAscending_SortsAcrossPages()
     {
         var repo = new InMemoryPackageRepository();
@@ -316,20 +317,20 @@ public class PackageServiceTests
         foreach (var name in new[] { "v-a", "v-b", "v-c", "v-missing" })
             await service.SeedFilesAsync(name, SampleFiles);
 
-        var firstPage = await service.GetIndexPageAsync(1, 2, PackageIndexSortBy.Votes, ct: TestContext.Current.CancellationToken);
-        var secondPage = await service.GetIndexPageAsync(2, 2, PackageIndexSortBy.Votes, ct: TestContext.Current.CancellationToken);
+        var firstPage = await service.GetIndexPageAsync(1, 2, PackageIndexSortBy.Votes, ct: TestContext.Current!.Execution.CancellationToken);
+        var secondPage = await service.GetIndexPageAsync(2, 2, PackageIndexSortBy.Votes, ct: TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // Ascending is the uniform default; packages absent from the catalog rank as zero votes.
-            Assert.Equal(["v-missing", "v-a"], firstPage.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(["v-b", "v-c"], secondPage.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(4, secondPage.TotalItems);
-            Assert.Equal(2, secondPage.TotalPages);
-        });
+            await Assert.That(firstPage.Items.Select(item => item.Name)).IsEquivalentTo(["v-missing", "v-a"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(secondPage.Items.Select(item => item.Name)).IsEquivalentTo(["v-b", "v-c"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(secondPage.TotalItems).IsEqualTo(4);
+            await Assert.That(secondPage.TotalPages).IsEqualTo(2);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetIndexPageAsync_VotesDescending_SortsWithNameTieBreak()
     {
         var repo = new InMemoryPackageRepository();
@@ -345,19 +346,19 @@ public class PackageServiceTests
         foreach (var name in new[] { "v-a", "v-b", "v-c", "v-missing" })
             await service.SeedFilesAsync(name, SampleFiles);
 
-        var firstPage = await service.GetIndexPageAsync(1, 2, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
-        var secondPage = await service.GetIndexPageAsync(2, 2, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
+        var firstPage = await service.GetIndexPageAsync(1, 2, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
+        var secondPage = await service.GetIndexPageAsync(2, 2, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // Equal votes tie-break on name; packages absent from the catalog rank as zero votes.
-            Assert.Equal(["v-b", "v-c"], firstPage.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(["v-a", "v-missing"], secondPage.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Null(secondPage.Items[1].NumVotes);
-        });
+            await Assert.That(firstPage.Items.Select(item => item.Name)).IsEquivalentTo(["v-b", "v-c"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(secondPage.Items.Select(item => item.Name)).IsEquivalentTo(["v-a", "v-missing"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(secondPage.Items[1].NumVotes).IsNull();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetIndexPageAsync_PopularityDescending_SortsAcrossPages()
     {
         var repo = new InMemoryPackageRepository();
@@ -373,18 +374,18 @@ public class PackageServiceTests
         foreach (var name in new[] { "p-a", "p-b", "p-c" })
             await service.SeedFilesAsync(name, SampleFiles);
 
-        var firstPage = await service.GetIndexPageAsync(1, 2, PackageIndexSortBy.Popularity, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
-        var secondPage = await service.GetIndexPageAsync(2, 2, PackageIndexSortBy.Popularity, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
+        var firstPage = await service.GetIndexPageAsync(1, 2, PackageIndexSortBy.Popularity, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
+        var secondPage = await service.GetIndexPageAsync(2, 2, PackageIndexSortBy.Popularity, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(["p-b", "p-a"], firstPage.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(10.5, firstPage.Items[0].Popularity);
-            Assert.Equal(["p-c"], secondPage.Items.Select(item => item.Name), StringComparer.Ordinal);
-        });
+            await Assert.That(firstPage.Items.Select(item => item.Name)).IsEquivalentTo(["p-b", "p-a"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(firstPage.Items[0].Popularity).IsEqualTo(10.5);
+            await Assert.That(secondPage.Items.Select(item => item.Name)).IsEquivalentTo(["p-c"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetIndexPageAsync_VersionDescending_ComparesOrdinallyWithNullsLast()
     {
         var repo = new InMemoryPackageRepository();
@@ -400,20 +401,20 @@ public class PackageServiceTests
         foreach (var name in new[] { "ver-a", "ver-b", "ver-c", "ver-missing" })
             await service.SeedFilesAsync(name, SampleFiles);
 
-        var firstPage = await service.GetIndexPageAsync(1, 2, PackageIndexSortBy.Version, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
-        var secondPage = await service.GetIndexPageAsync(2, 2, PackageIndexSortBy.Version, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
+        var firstPage = await service.GetIndexPageAsync(1, 2, PackageIndexSortBy.Version, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
+        var secondPage = await service.GetIndexPageAsync(2, 2, PackageIndexSortBy.Version, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // Version strings compare ordinally, so "2.0.0-1" outranks "10.0.0-1"; a package
             // absent from the catalog has no version and sorts last.
-            Assert.Equal(["ver-a", "ver-c"], firstPage.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(["ver-b", "ver-missing"], secondPage.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Null(secondPage.Items[1].Version);
-        });
+            await Assert.That(firstPage.Items.Select(item => item.Name)).IsEquivalentTo(["ver-a", "ver-c"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(secondPage.Items.Select(item => item.Name)).IsEquivalentTo(["ver-b", "ver-missing"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(secondPage.Items[1].Version).IsNull();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetIndexPageAsync_NameDescending_SortsAcrossPages()
     {
         var repo = new InMemoryPackageRepository();
@@ -422,17 +423,17 @@ public class PackageServiceTests
         foreach (var name in new[] { "n-a", "n-b", "n-c" })
             await service.SeedFilesAsync(name, SampleFiles);
 
-        var firstPage = await service.GetIndexPageAsync(1, 2, PackageIndexSortBy.Name, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
-        var secondPage = await service.GetIndexPageAsync(2, 2, PackageIndexSortBy.Name, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
+        var firstPage = await service.GetIndexPageAsync(1, 2, PackageIndexSortBy.Name, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
+        var secondPage = await service.GetIndexPageAsync(2, 2, PackageIndexSortBy.Name, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(["n-c", "n-b"], firstPage.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(["n-a"], secondPage.Items.Select(item => item.Name), StringComparer.Ordinal);
-        });
+            await Assert.That(firstPage.Items.Select(item => item.Name)).IsEquivalentTo(["n-c", "n-b"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(secondPage.Items.Select(item => item.Name)).IsEquivalentTo(["n-a"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetIndexPageAsync_VersionAscending_SortsCatalogAbsentFirst()
     {
         var repo = new InMemoryPackageRepository();
@@ -448,18 +449,17 @@ public class PackageServiceTests
         foreach (var name in new[] { "ver-a", "ver-b", "ver-c", "ver-missing" })
             await service.SeedFilesAsync(name, SampleFiles);
 
-        var page = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Version, ct: TestContext.Current.CancellationToken);
+        var page = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Version, ct: TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // Absent from the catalog ranks as a null version, which sorts first ascending.
-            Assert.Equal(["ver-missing", "ver-b", "ver-a", "ver-c"],
-                page.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Null(page.Items[0].Version);
-        });
+            await Assert.That(page.Items.Select(item => item.Name)).IsEquivalentTo(["ver-missing", "ver-b", "ver-a", "ver-c"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(page.Items[0].Version).IsNull();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetIndexPageAsync_CatalogRows_JoinsDetailFieldsAndLeavesAbsentNull()
     {
         var repo = new InMemoryPackageRepository();
@@ -481,36 +481,36 @@ public class PackageServiceTests
         await service.SeedFilesAsync("j-shelly", SampleFiles);
         await service.SeedFilesAsync("j-absent", SampleFiles);
 
-        var page = await service.GetIndexPageAsync(1, 10, ct: TestContext.Current.CancellationToken);
+        var page = await service.GetIndexPageAsync(1, 10, ct: TestContext.Current!.Execution.CancellationToken);
         var joined = page.Items.Single(item => string.Equals(item.Name, "j-shelly", StringComparison.Ordinal));
         var absent = page.Items.Single(item => string.Equals(item.Name, "j-absent", StringComparison.Ordinal));
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("shelly", joined.PackageBase);
-            Assert.Equal(1700000000, joined.FirstSubmitted);
-            Assert.Equal(1720000000, joined.LastModified);
-            Assert.Equivalent(new[] { "MIT" }, joined.License, strict: true);
-            Assert.Equivalent(new[] { "pacman>=6" }, joined.Depends, strict: true);
-            Assert.Equivalent(new[] { "shelly" }, joined.Provides, strict: true);
+            await Assert.That(joined.PackageBase).IsEqualTo("shelly");
+            await Assert.That(joined.FirstSubmitted).IsEqualTo(1700000000);
+            await Assert.That(joined.LastModified).IsEqualTo(1720000000);
+            await Assert.That(joined.License).IsEquivalentTo(new[] { "MIT" });
+            await Assert.That(joined.Depends).IsEquivalentTo(new[] { "pacman>=6" });
+            await Assert.That(joined.Provides).IsEquivalentTo(new[] { "shelly" });
 
             // The dump omits these keys for a package it does carry, so the row reports a known
             // absence as an empty array rather than the missing-from-dump null.
-            Assert.Equivalent(Array.Empty<string>(), joined.MakeDepends, strict: true);
-            Assert.Equivalent(Array.Empty<string>(), joined.OptDepends, strict: true);
+            await Assert.That(joined.MakeDepends).IsEquivalentTo(Array.Empty<string>());
+            await Assert.That(joined.OptDepends).IsEquivalentTo(Array.Empty<string>());
 
-            Assert.Null(absent.PackageBase);
-            Assert.Null(absent.FirstSubmitted);
-            Assert.Null(absent.LastModified);
-            Assert.Null(absent.License);
-            Assert.Null(absent.Depends);
-            Assert.Null(absent.MakeDepends);
-            Assert.Null(absent.OptDepends);
-            Assert.Null(absent.Provides);
-        });
+            await Assert.That(absent.PackageBase).IsNull();
+            await Assert.That(absent.FirstSubmitted).IsNull();
+            await Assert.That(absent.LastModified).IsNull();
+            await Assert.That(absent.License).IsNull();
+            await Assert.That(absent.Depends).IsNull();
+            await Assert.That(absent.MakeDepends).IsNull();
+            await Assert.That(absent.OptDepends).IsNull();
+            await Assert.That(absent.Provides).IsNull();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetIndexPageAsync_CachedRankings_MatchDirectSortsOfSameCorpus()
     {
         // One cached corpus, three sort keys covering both key components: each page must equal a
@@ -533,26 +533,20 @@ public class PackageServiceTests
         foreach (var (name, _, _) in corpus)
             await service.SeedFilesAsync(name, SampleFiles);
 
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         var votesDesc = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, ct);
         var votesAsc = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Asc, ct);
         var popularity = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Popularity, PackageIndexSortOrder.Desc, ct);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(
-                corpus.OrderByDescending(entry => entry.NumVotes).ThenBy(entry => entry.Name, StringComparer.Ordinal).Select(entry => entry.Name),
-                votesDesc.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(
-                corpus.OrderBy(entry => entry.NumVotes).ThenBy(entry => entry.Name, StringComparer.Ordinal).Select(entry => entry.Name),
-                votesAsc.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(
-                corpus.OrderByDescending(entry => entry.Popularity).ThenBy(entry => entry.Name, StringComparer.Ordinal).Select(entry => entry.Name),
-                popularity.Items.Select(item => item.Name), StringComparer.Ordinal);
-        });
+            await Assert.That(votesDesc.Items.Select(item => item.Name)).IsEquivalentTo(corpus.OrderByDescending(entry => entry.NumVotes).ThenBy(entry => entry.Name, StringComparer.Ordinal).Select(entry => entry.Name), CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(votesAsc.Items.Select(item => item.Name)).IsEquivalentTo(corpus.OrderBy(entry => entry.NumVotes).ThenBy(entry => entry.Name, StringComparer.Ordinal).Select(entry => entry.Name), CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(popularity.Items.Select(item => item.Name)).IsEquivalentTo(corpus.OrderByDescending(entry => entry.Popularity).ThenBy(entry => entry.Name, StringComparer.Ordinal).Select(entry => entry.Name), CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetIndexPageAsync_IndexSwapWithoutWrite_ServesPreviousRanking()
     {
         // An index swap alone does not drop the cached ranking; the worker's swap warm is what
@@ -571,7 +565,7 @@ public class PackageServiceTests
         foreach (var name in new[] { "s-a", "s-b" })
             await service.SeedFilesAsync(name, SampleFiles);
 
-        var before = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
+        var before = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
 
         store.Replace(await LoadIndexAsync(
             """
@@ -581,17 +575,17 @@ public class PackageServiceTests
             ]
             """));
 
-        var stale = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
+        var stale = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
 
         await service.SeedFilesAsync("s-c", SampleFiles);
-        var healed = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
+        var healed = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(["s-b", "s-a"], before.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(["s-b", "s-a"], stale.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(["s-a", "s-b", "s-c"], healed.Items.Select(item => item.Name), StringComparer.Ordinal);
-        });
+            await Assert.That(before.Items.Select(item => item.Name)).IsEquivalentTo(["s-b", "s-a"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(stale.Items.Select(item => item.Name)).IsEquivalentTo(["s-b", "s-a"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(healed.Items.Select(item => item.Name)).IsEquivalentTo(["s-a", "s-b", "s-c"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        }
     }
 
     private const string FirstGeneration =
@@ -612,13 +606,13 @@ public class PackageServiceTests
         ]
         """;
 
-    [Theory]
-    [InlineData(PackageIndexSortBy.Votes, PackageIndexSortOrder.Asc)]
-    [InlineData(PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc)]
-    [InlineData(PackageIndexSortBy.Popularity, PackageIndexSortOrder.Asc)]
-    [InlineData(PackageIndexSortBy.Popularity, PackageIndexSortOrder.Desc)]
-    [InlineData(PackageIndexSortBy.Version, PackageIndexSortOrder.Asc)]
-    [InlineData(PackageIndexSortBy.Version, PackageIndexSortOrder.Desc)]
+    [Test]
+    [Arguments(PackageIndexSortBy.Votes, PackageIndexSortOrder.Asc)]
+    [Arguments(PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc)]
+    [Arguments(PackageIndexSortBy.Popularity, PackageIndexSortOrder.Asc)]
+    [Arguments(PackageIndexSortBy.Popularity, PackageIndexSortOrder.Desc)]
+    [Arguments(PackageIndexSortBy.Version, PackageIndexSortOrder.Asc)]
+    [Arguments(PackageIndexSortBy.Version, PackageIndexSortOrder.Desc)]
     public async Task PrewarmAsync_AfterIndexSwap_RebuildsEveryKeyedRanking(
         PackageIndexSortBy sortBy, PackageIndexSortOrder order)
     {
@@ -633,7 +627,7 @@ public class PackageServiceTests
         foreach (var name in new[] { "x-a", "x-b", "x-c" })
             await service.SeedFilesAsync(name, SampleFiles);
 
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         var before = await service.GetIndexPageAsync(1, 10, sortBy, order, ct);
 
         store.Replace(await LoadIndexAsync(SecondGeneration));
@@ -643,17 +637,17 @@ public class PackageServiceTests
         var ascending = order is PackageIndexSortOrder.Asc;
         var expectedBefore = ascending ? new[] { "x-a", "x-b", "x-c" } : new[] { "x-c", "x-b", "x-a" };
         var expectedAfter = ascending ? new[] { "x-c", "x-b", "x-a" } : new[] { "x-a", "x-b", "x-c" };
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(expectedBefore, before.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(expectedAfter, after.Items.Select(item => item.Name), StringComparer.Ordinal);
+            await Assert.That(before.Items.Select(item => item.Name)).IsEquivalentTo(expectedBefore, CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(after.Items.Select(item => item.Name)).IsEquivalentTo(expectedAfter, CollectionOrdering.Matching).Using(StringComparer.Ordinal);
 
             // The swap warm re-ranks; the seeded names come from Mongo and are not rescanned.
-            Assert.Equal(1, repo.ListCalls);
-        });
+            await Assert.That(repo.ListCalls).IsEqualTo(1);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task SeedFilesAsync_AfterSwapWarm_EvictsRankedViews()
     {
         // The warm stores the sorted arrays with SetAsync; the catalog tag must cover those stores
@@ -662,21 +656,21 @@ public class PackageServiceTests
         var service = CreateService(repo);
         await service.SeedFilesAsync("g-a", SampleFiles);
 
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         await service.PrewarmAsync(ct);
         var warmed = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, ct);
 
         await service.SeedFilesAsync("g-b", SampleFiles);
         var afterWrite = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, ct);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(["g-a"], warmed.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(["g-a", "g-b"], afterWrite.Items.Select(item => item.Name), StringComparer.Ordinal);
-        });
+            await Assert.That(warmed.Items.Select(item => item.Name)).IsEquivalentTo(["g-a"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(afterWrite.Items.Select(item => item.Name)).IsEquivalentTo(["g-a", "g-b"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task PrewarmAsync_WarmsWithinTtl_RearmsNameList()
     {
         // Every warm lands well inside the 2 s TTL, so filling alone would still let the entry expire
@@ -685,42 +679,42 @@ public class PackageServiceTests
         var service = CreateService(repo, rankTtlSeconds: 2);
         await service.SeedFilesAsync("r-a", SampleFiles);
 
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         await service.PrewarmAsync(ct);
         await Task.Delay(1200, ct);
         await service.PrewarmAsync(ct);
         await Task.Delay(1200, ct);
         await service.PrewarmAsync(ct);
 
-        Assert.Equal(1, repo.ListCalls);
+        await Assert.That(repo.ListCalls).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task GetIndexPageAsync_SeedThenDelete_TracksMutations()
     {
         var repo = new InMemoryPackageRepository();
         var service = CreateService(repo);
 
         await service.SeedFilesAsync("m-a", SampleFiles);
-        var initial = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
+        var initial = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
 
         await service.SeedFilesAsync("m-b", SampleFiles);
-        var afterSeed = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
+        var afterSeed = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
 
-        await service.DeleteAsync("m-a", TestContext.Current.CancellationToken);
-        var afterDelete = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
+        await service.DeleteAsync("m-a", TestContext.Current!.Execution.CancellationToken);
+        var afterDelete = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(["m-a"], initial.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(["m-a", "m-b"], afterSeed.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(2, afterSeed.TotalItems);
-            Assert.Equal(["m-b"], afterDelete.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(1, afterDelete.TotalItems);
-        });
+            await Assert.That(initial.Items.Select(item => item.Name)).IsEquivalentTo(["m-a"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(afterSeed.Items.Select(item => item.Name)).IsEquivalentTo(["m-a", "m-b"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(afterSeed.TotalItems).IsEqualTo(2);
+            await Assert.That(afterDelete.Items.Select(item => item.Name)).IsEquivalentTo(["m-b"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(afterDelete.TotalItems).IsEqualTo(1);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetIndexPageAsync_RankingBuiltAcrossSeed_ServesStaleUntilNextWrite()
     {
         // A tag removal landing while a factory is in flight does not evict that factory's later
@@ -737,7 +731,7 @@ public class PackageServiceTests
             return release.Task;
         };
 
-        var inFlight = service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
+        var inFlight = service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
         await entered.Task;
 
         // Seed once the ranking read has snapshotted the names, then let that read return them.
@@ -745,21 +739,21 @@ public class PackageServiceTests
         repo.AfterListAsync = null;
         release.SetResult();
         var stale = await inFlight;
-        var staleNext = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
+        var staleNext = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
 
         await service.SeedFilesAsync("r-c", SampleFiles);
-        var healed = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
+        var healed = await service.GetIndexPageAsync(1, 10, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(["r-a"], stale.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(["r-a"], staleNext.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(["r-a", "r-b", "r-c"], healed.Items.Select(item => item.Name), StringComparer.Ordinal);
-            Assert.Equal(3, healed.TotalItems);
-        });
+            await Assert.That(stale.Items.Select(item => item.Name)).IsEquivalentTo(["r-a"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(staleNext.Items.Select(item => item.Name)).IsEquivalentTo(["r-a"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(healed.Items.Select(item => item.Name)).IsEquivalentTo(["r-a", "r-b", "r-c"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(healed.TotalItems).IsEqualTo(3);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetIndexPageAsync_TiedSort_PagesDeterministically()
     {
         var repo = new InMemoryPackageRepository();
@@ -782,16 +776,16 @@ public class PackageServiceTests
         var names = new List<string>();
         for (var page = 1; page <= 4; page++)
         {
-            var response = await service.GetIndexPageAsync(page, 2, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
-            Assert.Equal(4, response.TotalPages);
+            var response = await service.GetIndexPageAsync(page, 2, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
+            await Assert.That(response.TotalPages).IsEqualTo(4);
             names.AddRange(response.Items.Select(item => item.Name));
         }
 
         // Every page is a slice of the same tied-key ranking: name ascending on the tie-break.
-        Assert.Equal(["t-a", "t-b", "t-c", "t-d", "t-e", "t-f", "t-g"], names, StringComparer.Ordinal);
+        await Assert.That(names).IsEquivalentTo(["t-a", "t-b", "t-c", "t-d", "t-e", "t-f", "t-g"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
     }
 
-    [Fact]
+    [Test]
     public async Task SeedFilesAsync_SameContentAcrossInstances_ProducesSameRevisionSha()
     {
         var repo = new InMemoryPackageRepository();
@@ -805,10 +799,10 @@ public class PackageServiceTests
         await service2.SeedFilesAsync("shelly", SampleFiles);
         var secondHistory = await service2.GetHistoryAsync("shelly");
 
-        Assert.Equal(secondHistory[0].Sha, firstHistory[0].Sha);
+        await Assert.That(firstHistory[0].Sha).IsEqualTo(secondHistory[0].Sha);
     }
 
-    [Fact]
+    [Test]
     public async Task SeedFilesAsync_EstimateOverLimitButExactBsonUnder_Accepts()
     {
         // Two files totalling 16,776,000 content bytes: the conservative estimate
@@ -816,8 +810,7 @@ public class PackageServiceTests
         // ToBson() measurement stays under it, so the exact second pass must admit it.
         const int perFile = 8_388_000;
         var estimated = 2L * perFile + 2 * (160 + "large-1.txt".Length) + 1024;
-        Assert.True(estimated > 16 * 1024 * 1024,
-            "precondition: the conservative estimate must exceed the BSON limit");
+        await Assert.That(estimated > 16 * 1024 * 1024).IsTrue().Because("precondition: the conservative estimate must exceed the BSON limit");
 
         var repo = new InMemoryPackageRepository();
         var options = Options.Create(new AtollOptions
@@ -834,15 +827,15 @@ public class PackageServiceTests
         await service.SeedFilesAsync("boundary", files);
 
         var persisted = await service.GetAsync("boundary");
-        var packageExists = await repo.ExistsAsync("boundary", TestContext.Current.CancellationToken);
-        Assert.Multiple(() =>
+        var packageExists = await repo.ExistsAsync("boundary", TestContext.Current!.Execution.CancellationToken);
+        using (Assert.Multiple())
         {
-            Assert.True(packageExists);
-            Assert.Equal(perFile, persisted.Files["large-1.txt"].Length);
-        });
+            await Assert.That(packageExists).IsTrue();
+            await Assert.That(persisted.Files["large-1.txt"].Length).IsEqualTo(perFile);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task DeleteAsync_FailureAfterDerivedCleanup_LeavesPackageDeletable()
     {
         var repo = new InMemoryPackageRepository();
@@ -863,28 +856,28 @@ public class PackageServiceTests
         try
         {
             await service.SeedFilesAsync("shelly", SampleFiles);
-            Assert.Equal(1, await security.CountPendingAsync(TestContext.Current.CancellationToken));
+            await Assert.That(await security.CountPendingAsync(TestContext.Current!.Execution.CancellationToken)).IsEqualTo(1);
             var repoDir = cache.GetRepositoryPath("shelly")!;
             Directory.CreateDirectory(repoDir);
-            await File.WriteAllTextAsync(Path.Combine(repoDir, "HEAD"), "marker-for-cleanup", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(repoDir, "HEAD"), "marker-for-cleanup", TestContext.Current!.Execution.CancellationToken);
 
-            await Assert.ThrowsAsync<InvalidOperationException>(async () => await retryService.DeleteAsync("shelly", TestContext.Current.CancellationToken));
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await retryService.DeleteAsync("shelly", TestContext.Current!.Execution.CancellationToken));
 
-            var remainingScans = await security.ListForPackageAsync("shelly", TestContext.Current.CancellationToken);
-            var packageStillExists = await repo.ExistsAsync("shelly", TestContext.Current.CancellationToken);
-            Assert.Multiple(() =>
+            var remainingScans = await security.ListForPackageAsync("shelly", TestContext.Current!.Execution.CancellationToken);
+            var packageStillExists = await repo.ExistsAsync("shelly", TestContext.Current!.Execution.CancellationToken);
+            using (Assert.Multiple())
             {
                 // Derived state is removed before the authoritative document, so the failed
                 // delete leaves no orphaned scan records or on-disk cache...
-                Assert.Empty(remainingScans);
-                Assert.False(Directory.Exists(repoDir));
+                await Assert.That(remainingScans).IsEmpty();
+                await Assert.That(Directory.Exists(repoDir)).IsFalse();
                 // ...while the package document survives, keeping the delete retryable.
-                Assert.True(packageStillExists);
-            });
+                await Assert.That(packageStillExists).IsTrue();
+            }
 
-            await retryService.DeleteAsync("shelly", TestContext.Current.CancellationToken);
+            await retryService.DeleteAsync("shelly", TestContext.Current!.Execution.CancellationToken);
 
-            Assert.False(await repo.ExistsAsync("shelly", TestContext.Current.CancellationToken));
+            await Assert.That(await repo.ExistsAsync("shelly", TestContext.Current!.Execution.CancellationToken)).IsFalse();
         }
         finally
         {

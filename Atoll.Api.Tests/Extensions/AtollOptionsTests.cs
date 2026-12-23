@@ -2,7 +2,6 @@ using Atoll.Api.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Xunit;
 
 namespace Atoll.Api.Tests.Extensions;
 
@@ -19,54 +18,54 @@ public class AtollOptionsTests
         return provider.GetRequiredService<IOptions<AtollOptions>>().Value;
     }
 
-    [Fact]
-    public void AddAtollOptions_Unconfigured_UsesValidDefaults()
+    [Test]
+    public async Task AddAtollOptions_Unconfigured_UsesValidDefaults()
     {
         var options = Resolve(new Dictionary<string, string?>(StringComparer.Ordinal));
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(30, options.Caching.RankTtlSeconds);
-            Assert.Equal(4, options.Seed.Bulk.Parallelism);
-            Assert.Equal("packages", options.Mongo.Collections.Packages);
-            Assert.Equal(50, options.Search.MaxRankedResults);
-        });
+            await Assert.That(options.Caching.RankTtlSeconds).IsEqualTo(30);
+            await Assert.That(options.Seed.Bulk.Parallelism).IsEqualTo(4);
+            await Assert.That(options.Mongo.Collections.Packages).IsEqualTo("packages");
+            await Assert.That(options.Search.MaxRankedResults).IsEqualTo(50);
+        }
     }
 
-    [Theory]
-    [InlineData("Atoll:DataSource:DataFileUrl", "not-a-url")]
-    [InlineData("Atoll:DataSource:RefreshIntervalMinutes", "0")]
-    [InlineData("Atoll:Mongo:ConnectionString", "")]
-    [InlineData("Atoll:Mongo:MaxRevisions", "999")]
-    [InlineData("Atoll:Mongo:Collections:AurMetadata", "")]
-    [InlineData("Atoll:Seed:Direct:SeedDelayMs", "99")]
-    [InlineData("Atoll:Seed:Bulk:MirrorUrl", "not-a-url")]
-    [InlineData("Atoll:Seed:Bulk:BatchSize", "0")]
-    [InlineData("Atoll:Refresh:MaxStalenessHours", "0")]
-    [InlineData("Atoll:Security:ScannerConcurrency", "0")]
-    [InlineData("Atoll:Ui:ExternalBaseUrl", "not-a-url")]
-    [InlineData("Atoll:Caching:DashboardTtlSeconds", "0")]
-    [InlineData("Atoll:Search:MaxRankedResults", "0")]
-    [InlineData("Atoll:Search:MaxRankedResults", "1001")]
+    [Test]
+    [Arguments("Atoll:DataSource:DataFileUrl", "not-a-url")]
+    [Arguments("Atoll:DataSource:RefreshIntervalMinutes", "0")]
+    [Arguments("Atoll:Mongo:ConnectionString", "")]
+    [Arguments("Atoll:Mongo:MaxRevisions", "999")]
+    [Arguments("Atoll:Mongo:Collections:AurMetadata", "")]
+    [Arguments("Atoll:Seed:Direct:SeedDelayMs", "99")]
+    [Arguments("Atoll:Seed:Bulk:MirrorUrl", "not-a-url")]
+    [Arguments("Atoll:Seed:Bulk:BatchSize", "0")]
+    [Arguments("Atoll:Refresh:MaxStalenessHours", "0")]
+    [Arguments("Atoll:Security:ScannerConcurrency", "0")]
+    [Arguments("Atoll:Ui:ExternalBaseUrl", "not-a-url")]
+    [Arguments("Atoll:Caching:DashboardTtlSeconds", "0")]
+    [Arguments("Atoll:Search:MaxRankedResults", "0")]
+    [Arguments("Atoll:Search:MaxRankedResults", "1001")]
     public void AddAtollOptions_InvalidNestedValue_IsRejected(string key, string value)
     {
-        Assert.Throws<OptionsValidationException>(() => Resolve(new Dictionary<string, string?>(StringComparer.Ordinal) { [key] = value }));
+        Assert.ThrowsExactly<OptionsValidationException>(() => Resolve(new Dictionary<string, string?>(StringComparer.Ordinal) { [key] = value }));
     }
 
-    [Theory]
-    [InlineData("Atoll:Caching:RankTtlSeconds", "0", "AtollOptions.Caching", "RankTtlSeconds")]
-    [InlineData("Atoll:Mongo:Collections:SeedExclusions", "", "AtollOptions.Mongo.Collections", "SeedExclusions")]
-    [InlineData("Atoll:Seed:Bulk:Parallelism", "0", "AtollOptions.Seed.Bulk", "Parallelism")]
-    [InlineData("Atoll:Search:MaxRankedResults", "0", "AtollOptions.Search", "MaxRankedResults")]
-    public void AddAtollOptions_InvalidNestedValue_NamesQualifyingPath(string key, string value, string sectionPath, string memberName)
+    [Test]
+    [Arguments("Atoll:Caching:RankTtlSeconds", "0", "AtollOptions.Caching", "RankTtlSeconds")]
+    [Arguments("Atoll:Mongo:Collections:SeedExclusions", "", "AtollOptions.Mongo.Collections", "SeedExclusions")]
+    [Arguments("Atoll:Seed:Bulk:Parallelism", "0", "AtollOptions.Seed.Bulk", "Parallelism")]
+    [Arguments("Atoll:Search:MaxRankedResults", "0", "AtollOptions.Search", "MaxRankedResults")]
+    public async Task AddAtollOptions_InvalidNestedValue_NamesQualifyingPath(string key, string value, string sectionPath, string memberName)
     {
-        var exception = Assert.Throws<OptionsValidationException>(
+        var exception = Assert.ThrowsExactly<OptionsValidationException>(
             () => Resolve(new Dictionary<string, string?>(StringComparer.Ordinal) { [key] = value }));
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Contains(sectionPath, exception.Message, StringComparison.Ordinal);
-            Assert.Contains(memberName, exception.Message, StringComparison.Ordinal);
-        });
+            await Assert.That(exception.Message).Contains(sectionPath);
+            await Assert.That(exception.Message).Contains(memberName);
+        }
     }
 }

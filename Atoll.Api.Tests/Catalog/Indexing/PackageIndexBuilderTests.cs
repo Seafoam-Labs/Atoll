@@ -1,23 +1,23 @@
 using Atoll.Api.Services.Catalog;
 using Atoll.Api.Services.Catalog.Indexing;
 using Atoll.Api.Tests.Support;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Catalog.Indexing;
 
 public class PackageIndexBuilderTests
 {
-    [Fact]
+    [Test]
     public async Task LoadAsync_SampleFile_BuildsAllThreeIndexes()
     {
         var path = await TestData.WriteSamplePackagesAsync();
 
         var indexes = await PackageIndexBuilder.LoadAsync(path, CancellationToken.None);
 
-        AssertIndexesMatchSample(indexes);
+        await AssertIndexesMatchSampleAsync(indexes);
     }
 
-    [Fact]
+    [Test]
     public async Task BuildFromPackages_SamplePackages_ProducesTheSameIndexesAsLoadAsync()
     {
         var path = await TestData.WriteSamplePackagesAsync();
@@ -26,17 +26,17 @@ public class PackageIndexBuilderTests
         var packages = SamplePackages();
         var fromPackages = PackageIndexBuilder.BuildFromPackages(packages);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equivalent(fromFile.ByNames.Keys, fromPackages.ByNames.Keys, strict: true);
-            Assert.Equivalent(fromFile.ByProvides.Keys, fromPackages.ByProvides.Keys, strict: true);
-            Assert.Equivalent(fromFile.ByWords.Keys, fromPackages.ByWords.Keys, strict: true);
-            AssertIndexesMatchSample(fromPackages);
-        });
+            await Assert.That(fromPackages.ByNames.Keys).IsEquivalentTo(fromFile.ByNames.Keys);
+            await Assert.That(fromPackages.ByProvides.Keys).IsEquivalentTo(fromFile.ByProvides.Keys);
+            await Assert.That(fromPackages.ByWords.Keys).IsEquivalentTo(fromFile.ByWords.Keys);
+            await AssertIndexesMatchSampleAsync(fromPackages);
+        }
     }
 
-    [Fact]
-    public void BuildFromPackages_PackageWithoutAName_IsSkipped()
+    [Test]
+    public async Task BuildFromPackages_PackageWithoutAName_IsSkipped()
     {
         var packages = new List<AurPackageMetadata>
         {
@@ -46,59 +46,59 @@ public class PackageIndexBuilderTests
 
         var indexes = PackageIndexBuilder.BuildFromPackages(packages);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.True(indexes.ByNames.ContainsKey("valid-pkg"));
-            Assert.Single(indexes.ByNames);
-        });
+            await Assert.That(indexes.ByNames.ContainsKey("valid-pkg")).IsTrue();
+            await Assert.That(indexes.ByNames).HasSingleItem();
+        }
     }
 
-    [Fact]
-    public void BuildFromPackages_RelevanceIndex_MirrorsTheNameSet()
+    [Test]
+    public async Task BuildFromPackages_RelevanceIndex_MirrorsTheNameSet()
     {
         var relevance = PackageIndexBuilder.BuildFromPackages(SamplePackages()).Relevance;
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(3, relevance.Count);
+            await Assert.That(relevance.Count).IsEqualTo(3);
 
             for (var id = 0; id < relevance.Count; id++)
-                Assert.Equal(id, relevance.IdsByName[relevance.PackagesById[id].Name]);
+                await Assert.That(relevance.IdsByName[relevance.PackagesById[id].Name]).IsEqualTo(id);
 
-            Assert.Equal(relevance.Count, relevance.SortedNames.Length);
-            Assert.Equal(relevance.Count, relevance.SortedIds.Length);
+            await Assert.That(relevance.SortedNames.Length).IsEqualTo(relevance.Count);
+            await Assert.That(relevance.SortedIds.Length).IsEqualTo(relevance.Count);
 
             for (var i = 0; i < relevance.SortedNames.Length; i++)
             {
-                Assert.Equal(relevance.PackagesById[relevance.SortedIds[i]].Name, relevance.SortedNames[i]);
+                await Assert.That(relevance.SortedNames[i]).IsEqualTo(relevance.PackagesById[relevance.SortedIds[i]].Name);
 
                 if (i > 0)
-                    Assert.True(string.Compare(
+                    await Assert.That(string.Compare(
                         relevance.SortedNames[i - 1], relevance.SortedNames[i],
-                        StringComparison.OrdinalIgnoreCase) <= 0);
+                        StringComparison.OrdinalIgnoreCase) <= 0).IsTrue();
             }
-        });
+        }
     }
 
-    [Fact]
-    public void BuildFromPackages_NameTokenPostings_CarryOnlyNameTokens()
+    [Test]
+    public async Task BuildFromPackages_NameTokenPostings_CarryOnlyNameTokens()
     {
         var indexes = PackageIndexBuilder.BuildFromPackages(SamplePackages());
         var relevance = indexes.Relevance;
 
         // "handheld" is a description and keyword token but no name token: ByWords unions the
         // sources and cannot attribute them, which is why ranked retrieval needs its own vocabulary.
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.True(indexes.ByWords.ContainsKey("handheld"));
-            Assert.DoesNotContain("handheld", relevance.SortedNameTokens, StringComparer.Ordinal);
-            Assert.Equal([relevance.IdsByName["shelly-bin"]], Postings(relevance, "shelly"));
-            Assert.Equal([relevance.IdsByName["portable-kit"]], Postings(relevance, "kit"));
-        });
+            await Assert.That(indexes.ByWords.ContainsKey("handheld")).IsTrue();
+            await Assert.That(relevance.SortedNameTokens).DoesNotContain("handheld");
+            await Assert.That(await PostingsAsync(relevance, "shelly")).IsEquivalentTo([relevance.IdsByName["shelly-bin"]], CollectionOrdering.Matching);
+            await Assert.That(await PostingsAsync(relevance, "kit")).IsEquivalentTo([relevance.IdsByName["portable-kit"]], CollectionOrdering.Matching);
+        }
     }
 
-    [Fact]
-    public void BuildFromPackages_RepeatedName_KeepsOneIdAndTheLastPackage()
+    [Test]
+    public async Task BuildFromPackages_RepeatedName_KeepsOneIdAndTheLastPackage()
     {
         var indexes = PackageIndexBuilder.BuildFromPackages(
         [
@@ -109,34 +109,34 @@ public class PackageIndexBuilderTests
 
         var id = indexes.Relevance.IdsByName["dup"];
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(2, indexes.Relevance.Count);
-            Assert.Same(indexes.ByNames["dup"], indexes.Relevance.PackagesById[id]);
-            Assert.Equal("second", indexes.Relevance.PackagesById[id].Description);
-        });
+            await Assert.That(indexes.Relevance.Count).IsEqualTo(2);
+            await Assert.That(indexes.Relevance.PackagesById[id]).IsSameReferenceAs(indexes.ByNames["dup"]);
+            await Assert.That(indexes.Relevance.PackagesById[id].Description).IsEqualTo("second");
+        }
     }
 
-    private static int[] Postings(RelevanceIndex relevance, string token)
+    private static async Task<int[]> PostingsAsync(RelevanceIndex relevance, string token)
     {
         var position = Array.BinarySearch(relevance.SortedNameTokens, token, StringComparer.Ordinal);
-        Assert.True(position >= 0, $"{token} is not in the name-token vocabulary");
+        await Assert.That(position >= 0).IsTrue().Because($"{token} is not in the name-token vocabulary");
 
         return relevance.TokenPostings[relevance.TokenOffsets[position]..relevance.TokenOffsets[position + 1]];
     }
 
-    private static void AssertIndexesMatchSample(SearchIndexData indexes)
+    private static async Task AssertIndexesMatchSampleAsync(SearchIndexData indexes)
     {
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.True(indexes.ByNames.ContainsKey("shelly-bin"));
-            Assert.True(indexes.ByProvides.ContainsKey("shelly"));
-            Assert.True(indexes.ByProvides.ContainsKey("portable-kit"));
-            Assert.True(indexes.ByWords.ContainsKey("handheld"));
-            Assert.True(indexes.ByWords.ContainsKey("portable"));
-            Assert.True(indexes.ByWords.ContainsKey("i3"));
-            Assert.False(indexes.ByWords.ContainsKey("1337"));
-        });
+            await Assert.That(indexes.ByNames.ContainsKey("shelly-bin")).IsTrue();
+            await Assert.That(indexes.ByProvides.ContainsKey("shelly")).IsTrue();
+            await Assert.That(indexes.ByProvides.ContainsKey("portable-kit")).IsTrue();
+            await Assert.That(indexes.ByWords.ContainsKey("handheld")).IsTrue();
+            await Assert.That(indexes.ByWords.ContainsKey("portable")).IsTrue();
+            await Assert.That(indexes.ByWords.ContainsKey("i3")).IsTrue();
+            await Assert.That(indexes.ByWords.ContainsKey("1337")).IsFalse();
+        }
     }
 
     private static IEnumerable<AurPackageMetadata> SamplePackages()

@@ -91,18 +91,20 @@ survive: the fixed evidence queries, a 500-query pool of distinct prefixes of re
 names so nothing is repeat-query warmth, and an adversarial pool of one/two-char
 prefixes, a stop-word prefix, the maximum-length term, and the maximum term count.
 
-All three probes report only through `ITestOutputHelper`, which `dotnet test` never
-prints, and `dotnet test` runs classes in parallel, which inflates the allocation
-columns (the counter is process-wide). Read any probe by building and running the
-standalone MTP executable, selecting the class with `-class`:
+All three probes report only through TUnit's test output, which `dotnet test` hides
+unless the runner prints detailed output, and parallel test execution inflates the
+allocation columns (the counter is process-wide). Read any probe by building and running
+the standalone MTP executable with `--output Detailed` and a `--treenode-filter` that
+selects the class:
 
 ```sh
 dotnet build Atoll.Api.Tests/Atoll.Api.Tests.csproj -c Release -p:SkipTailwind=true
-./Atoll.Api.Tests/bin/Release/net11.0/Atoll.Api.Tests -showLiveOutput -noLogo \
-  -class "Atoll.Api.Tests.Catalog.PackageSearchRelevancePerfTests"
+./Atoll.Api.Tests/bin/Release/net11.0/Atoll.Api.Tests --output Detailed \
+  --treenode-filter "/*/*/PackageSearchRelevancePerfTests/*"
 ```
 
-Single-dash MTP options; `-class` takes a fully qualified name and supports `*`.
+The filter path segments are assembly / namespace / class / test; `*` matches a segment
+and the class segment supports wildcards.
 
 Read a single probe median as carrying about 3 ms of noise (three identical Release runs of the
 relevance probe spread 8.04 to 11.24 ms, every timing column moving together with that run's total

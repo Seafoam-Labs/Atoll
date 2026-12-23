@@ -1,6 +1,5 @@
 using Atoll.Api.Services.Security;
 using Atoll.Api.Services.Security.Persistence;
-using Xunit;
 
 namespace Atoll.Api.Tests.Support;
 
@@ -19,7 +18,7 @@ internal static class SecurityScanTestExtensions
         params SecurityFinding[] findings)
     {
         await security.MarkPendingAsync(packageName, revisionId, true,
-            PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current.CancellationToken);
+            PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current!.Execution.CancellationToken);
         if (status == SecurityStatus.Pending) return;
 
         await security.CompleteScanAsync(packageName, status, findings);
@@ -35,7 +34,7 @@ internal static class SecurityScanTestExtensions
         SecurityStatus status,
         params SecurityFinding[] findings)
     {
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         var claim = await security.TryClaimPendingScanAsync("test-owner", TimeSpan.FromMinutes(1),
                 PkgBuildSecurityScanner.CurrentPolicyVersion, ct)
             ?? throw new InvalidOperationException("expected a pending scan to be claimable");

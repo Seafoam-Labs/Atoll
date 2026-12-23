@@ -10,7 +10,7 @@ using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Security;
 
@@ -20,38 +20,44 @@ namespace Atoll.Api.Tests.Security;
 ///     <c>package-security-scans</c>, and the read paths never publish a scan row whose
 ///     revision is gone. The defect lives in the delete plumbing, so fakes are not enough.
 /// </summary>
-[Trait("Category", "RequiresMongo")]
-public sealed class ScanRowCascadeTests : IAsyncLifetime
+[Property("Category", "RequiresMongo")]
+[ClassDataSource<MongoFixture>(Shared = SharedType.PerAssembly)]
+public sealed class ScanRowCascadeTests
 {
-    private readonly IMongoClient _client;
-    private readonly string _database;
-    private readonly MongoPackageRepository _packages;
-    private readonly MongoPackageSecurityRepository _security;
+    private readonly MongoFixture _fixture;
+    private IMongoClient _client = null!;
+    private string _database = null!;
+    private MongoPackageRepository _packages = null!;
+    private MongoPackageSecurityRepository _security = null!;
 
-    public ScanRowCascadeTests()
+    public ScanRowCascadeTests(MongoFixture fixture)
     {
-        Assert.SkipUnless(MongoFixture.IsAvailable, $"Mongo unavailable: {MongoFixture.UnavailableReason}");
+        _fixture = fixture;
+    }
 
-        _client = MongoRepositoryFactory.CreateClient();
+    [Before(Test)]
+    public void Initialize()
+    {
+        if (!_fixture.IsAvailable)
+            Skip.Test($"Mongo unavailable: {_fixture.UnavailableReason}");
+
+        _client = MongoRepositoryFactory.CreateClient(_fixture);
         _database = MongoRepositoryFactory.NewDatabaseName();
-        _packages = MongoRepositoryFactory.CreatePackageRepository(_client, _database);
-        _security = MongoRepositoryFactory.CreatePackageSecurityRepository(_client, _database);
+        _packages = MongoRepositoryFactory.CreatePackageRepository(_fixture, _client, _database);
+        _security = MongoRepositoryFactory.CreatePackageSecurityRepository(_fixture, _client, _database);
     }
 
-    public ValueTask InitializeAsync()
+    [After(Test)]
+    public async Task CleanupAsync()
     {
-        return ValueTask.CompletedTask;
+        if (_client is not null)
+            await MongoRepositoryFactory.DropDatabaseAsync(_client, _database);
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await MongoRepositoryFactory.DropDatabaseAsync(_client, _database);
-    }
-
-    [Fact]
+    [Test]
     public async Task AppendRevisionFromUpstreamAsync_Eviction_DeletesPairedScanRows()
     {
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         var service = CreatePackageService(maxRevisions: 3);
         await service.SeedFilesAsync("shelly", Files(0));
         await service.AppendRevisionFromUpstreamAsync("shelly", Files(1), ct);
@@ -67,25 +73,24 @@ public sealed class ScanRowCascadeTests : IAsyncLifetime
         var evictedRevision = await _packages.GetRevisionAsync("shelly", oldest, ct);
         var evictedScan = await _security.GetAsync("shelly", oldest, ct);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Null(evictedRevision);
-            Assert.Null(evictedScan);
-            Assert.Equal(3, scans.Count);
-            Assert.Equal(
-                head!.Revisions.Select(r => r.RevisionId).Order(StringComparer.Ordinal),
-                scans.Select(s => s.RevisionId).Order(StringComparer.Ordinal),
-                StringComparer.Ordinal);
+            await Assert.That(evictedRevision).IsNull();
+            await Assert.That(evictedScan).IsNull();
+            await Assert.That(scans.Count).IsEqualTo(3);
+            await Assert.That(scans.Select(s => s.RevisionId).Order(StringComparer.Ordinal))
+                .IsEquivalentTo(head!.Revisions.Select(r => r.RevisionId).Order(StringComparer.Ordinal), CollectionOrdering.Matching)
+                .Using(StringComparer.Ordinal);
             // Head invariant: exactly one head row, and it names the current head.
-            var headRow = Assert.Single(scans, s => s.IsHead);
-            Assert.Equal(head.HeadRevisionId, headRow.RevisionId);
-        });
+            var headRow = await Assert.That(scans).HasSingleItem(s => s.IsHead);
+            await Assert.That(headRow.RevisionId).IsEqualTo(head.HeadRevisionId);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task CompactAsync_OverCap_DeletesPairedScanRows()
     {
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         await SeedWithHistoryAsync("shelly", revisionCount: 7, ct);
         var worker = new PackageRevisionCompactionWorker(
             _packages, _security,
@@ -99,25 +104,24 @@ public sealed class ScanRowCascadeTests : IAsyncLifetime
         var evictedScan = await _security.GetAsync("shelly", "rev-2", ct);
         var retainedScan = await _security.GetAsync("shelly", "rev-3", ct);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(1, trimmed);
-            Assert.Null(evictedScan);
-            Assert.NotNull(retainedScan);
-            Assert.Equal(5, scans.Count);
-            Assert.Equal(
-                head!.Revisions.Select(r => r.RevisionId).Order(StringComparer.Ordinal),
-                scans.Select(s => s.RevisionId).Order(StringComparer.Ordinal),
-                StringComparer.Ordinal);
-            var headRow = Assert.Single(scans, s => s.IsHead);
-            Assert.Equal(head.HeadRevisionId, headRow.RevisionId);
-        });
+            await Assert.That(trimmed).IsEqualTo(1);
+            await Assert.That(evictedScan).IsNull();
+            await Assert.That(retainedScan).IsNotNull();
+            await Assert.That(scans.Count).IsEqualTo(5);
+            await Assert.That(scans.Select(s => s.RevisionId).Order(StringComparer.Ordinal))
+                .IsEquivalentTo(head!.Revisions.Select(r => r.RevisionId).Order(StringComparer.Ordinal), CollectionOrdering.Matching)
+                .Using(StringComparer.Ordinal);
+            var headRow = await Assert.That(scans).HasSingleItem(s => s.IsHead);
+            await Assert.That(headRow.RevisionId).IsEqualTo(head.HeadRevisionId);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task StrayScanRow_IsNotPublishedBySecurityHistoryOrPackagePage()
     {
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         const string name = "shelly-bin";
         await SeedWithHistoryAsync(name, revisionCount: 2, ct);
         // The orphan shape eviction used to leave behind: a scan row with no revision document
@@ -136,14 +140,14 @@ public sealed class ScanRowCascadeTests : IAsyncLifetime
             new FakeTextDiffer());
         var details = await detailsService.GetAsync(name, null, ct);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.NotNull(history);
-            Assert.Equal(["rev-2", "rev-1"], history.Revisions.Select(r => r.RevisionId), StringComparer.Ordinal);
-            Assert.Null(phantom);
-            Assert.NotNull(details);
-            Assert.Equal(["rev-2", "rev-1"], details.Scans.Select(s => s.RevisionId), StringComparer.Ordinal);
-        });
+            await Assert.That(history).IsNotNull();
+            await Assert.That(history.Revisions.Select(r => r.RevisionId)).IsEquivalentTo(["rev-2", "rev-1"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(phantom).IsNull();
+            await Assert.That(details).IsNotNull();
+            await Assert.That(details.Scans.Select(s => s.RevisionId)).IsEquivalentTo(["rev-2", "rev-1"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        }
     }
 
     private PackageService CreatePackageService(int maxRevisions)

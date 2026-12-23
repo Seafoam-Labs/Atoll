@@ -9,6 +9,13 @@ namespace Atoll.Api.Tests.Support;
 
 internal sealed class MongoApiTestFactory : WebApplicationFactory<Program>
 {
+    private readonly MongoFixture _fixture;
+
+    public MongoApiTestFactory(MongoFixture fixture)
+    {
+        _fixture = fixture;
+    }
+
     public string Database { get; } = MongoRepositoryFactory.NewDatabaseName();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -18,7 +25,7 @@ internal sealed class MongoApiTestFactory : WebApplicationFactory<Program>
         builder.UseConfiguration(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
-                ["Atoll:Mongo:ConnectionString"] = MongoFixture.ConnectionString,
+                ["Atoll:Mongo:ConnectionString"] = _fixture.ConnectionString,
                 ["Atoll:Mongo:Database"] = Database,
                 // These tests check Mongo storage mechanics, not security.
                 ["Atoll:Security:Enabled"] = "false"
@@ -31,7 +38,8 @@ internal sealed class MongoApiTestFactory : WebApplicationFactory<Program>
     public IPackageRepository CreatePackageRepository()
     {
         return MongoRepositoryFactory.CreatePackageRepository(
-            MongoRepositoryFactory.CreateClient(),
+            _fixture,
+            MongoRepositoryFactory.CreateClient(_fixture),
             Database);
     }
 }

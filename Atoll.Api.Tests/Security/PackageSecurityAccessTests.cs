@@ -2,7 +2,6 @@ using Atoll.Api.Services.Security;
 using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Options;
-using Xunit;
 using Atoll.Api.Services.Packages.Persistence;
 
 namespace Atoll.Api.Tests.Security;
@@ -28,7 +27,7 @@ public class PackageSecurityAccessTests
                 PackageName = "pkg",
                 RevisionId = "rev-1",
                 CreatedAt = now
-            }, TestContext.Current.CancellationToken);
+            }, TestContext.Current!.Execution.CancellationToken);
     }
 
     private static PackageSecurityAccess Create(
@@ -40,11 +39,11 @@ public class PackageSecurityAccessTests
         return new PackageSecurityAccess(packages, security, options);
     }
 
-    [Theory]
-    [InlineData(SecurityStatus.Verified, true, null)]
-    [InlineData(SecurityStatus.Pending, false, SecurityAccessReasonCodes.Pending)]
-    [InlineData(SecurityStatus.Flagged, false, SecurityAccessReasonCodes.Flagged)]
-    [InlineData(SecurityStatus.Error, false, SecurityAccessReasonCodes.Error)]
+    [Test]
+    [Arguments(SecurityStatus.Verified, true, null)]
+    [Arguments(SecurityStatus.Pending, false, SecurityAccessReasonCodes.Pending)]
+    [Arguments(SecurityStatus.Flagged, false, SecurityAccessReasonCodes.Flagged)]
+    [Arguments(SecurityStatus.Error, false, SecurityAccessReasonCodes.Error)]
     public async Task CheckAsync_ScanStatus_EnforcesAllowAndReasonCode(SecurityStatus status, bool allowed, string? reason)
     {
         var packages = new InMemoryPackageRepository();
@@ -53,38 +52,38 @@ public class PackageSecurityAccessTests
         await security.ScanRevisionAsync("pkg", "rev-1", status);
 
         var access = Create(packages, security);
-        var result1 = await access.CheckAsync("pkg", ct: TestContext.Current.CancellationToken);
+        var result1 = await access.CheckAsync("pkg", ct: TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(allowed, result1.Allowed);
-        Assert.Equal(reason, result1.ReasonCode);
+        await Assert.That(result1.Allowed).IsEqualTo(allowed);
+        await Assert.That(result1.ReasonCode).IsEqualTo(reason);
     }
 
-    [Fact]
+    [Test]
     public async Task CheckAsync_MissingScan_BlockedAsPending()
     {
         var packages = new InMemoryPackageRepository();
         await SeedPackageAsync(packages);
 
-        var result = await Create(packages, new InMemoryPackageSecurityRepository()).CheckAsync("pkg", ct: TestContext.Current.CancellationToken);
+        var result = await Create(packages, new InMemoryPackageSecurityRepository()).CheckAsync("pkg", ct: TestContext.Current!.Execution.CancellationToken);
 
-        Assert.False(result.Allowed);
-        Assert.Equal(SecurityAccessReasonCodes.Pending, result.ReasonCode);
+        await Assert.That(result.Allowed).IsFalse();
+        await Assert.That(result.ReasonCode).IsEqualTo(SecurityAccessReasonCodes.Pending);
     }
 
-    [Fact]
+    [Test]
     public async Task CheckAsync_SecurityDisabled_AllowsPendingRevision()
     {
         var packages = new InMemoryPackageRepository();
         await SeedPackageAsync(packages);
         var security = new InMemoryPackageSecurityRepository();
-        await security.MarkPendingAsync("pkg", "rev-1", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current.CancellationToken);
+        await security.MarkPendingAsync("pkg", "rev-1", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current!.Execution.CancellationToken);
 
-        var result = await Create(packages, security, false).CheckAsync("pkg", ct: TestContext.Current.CancellationToken);
+        var result = await Create(packages, security, false).CheckAsync("pkg", ct: TestContext.Current!.Execution.CancellationToken);
 
-        Assert.True(result.Allowed);
+        await Assert.That(result.Allowed).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task CheckAsync_FlaggedRevision_BlocksRevisionAndHead()
     {
         var packages = new InMemoryPackageRepository();
@@ -97,46 +96,46 @@ public class PackageSecurityAccessTests
                 RevisionId = "rev-2",
                 CreatedAt = DateTimeOffset.UtcNow,
                 Files = new Dictionary<string, PackageFile>(StringComparer.Ordinal)
-            }, 10, TestContext.Current.CancellationToken);
+            }, 10, TestContext.Current!.Execution.CancellationToken);
 
-        await security.MarkPendingAsync("pkg", "rev-1", false, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current.CancellationToken);
-        await security.MarkPendingAsync("pkg", "rev-2", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current.CancellationToken);
+        await security.MarkPendingAsync("pkg", "rev-1", false, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current!.Execution.CancellationToken);
+        await security.MarkPendingAsync("pkg", "rev-2", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current!.Execution.CancellationToken);
         await security.CompleteScanAsync("pkg", SecurityStatus.Verified);
         await security.CompleteScanAsync("pkg", SecurityStatus.Flagged);
 
         var access = Create(packages, security);
 
-        var flagged = await access.CheckAsync("pkg", "rev-2", TestContext.Current.CancellationToken);
-        var clean = await access.CheckAsync("pkg", "rev-1", TestContext.Current.CancellationToken);
-        var head = await access.CheckAsync("pkg", ct: TestContext.Current.CancellationToken);
+        var flagged = await access.CheckAsync("pkg", "rev-2", TestContext.Current!.Execution.CancellationToken);
+        var clean = await access.CheckAsync("pkg", "rev-1", TestContext.Current!.Execution.CancellationToken);
+        var head = await access.CheckAsync("pkg", ct: TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.False(flagged.Allowed);
-            Assert.Equal(SecurityAccessReasonCodes.Flagged, flagged.ReasonCode);
-            Assert.True(clean.Allowed);
-            Assert.False(head.Allowed);
-            Assert.Equal(SecurityAccessReasonCodes.Flagged, head.ReasonCode);
-        });
+            await Assert.That(flagged.Allowed).IsFalse();
+            await Assert.That(flagged.ReasonCode).IsEqualTo(SecurityAccessReasonCodes.Flagged);
+            await Assert.That(clean.Allowed).IsTrue();
+            await Assert.That(head.Allowed).IsFalse();
+            await Assert.That(head.ReasonCode).IsEqualTo(SecurityAccessReasonCodes.Flagged);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task CheckAsync_UnknownRevision_BlockedAsPending()
     {
         var packages = new InMemoryPackageRepository();
         await SeedPackageAsync(packages);
 
-        var result = await Create(packages, new InMemoryPackageSecurityRepository()).CheckAsync("pkg", "rev-missing", TestContext.Current.CancellationToken);
+        var result = await Create(packages, new InMemoryPackageSecurityRepository()).CheckAsync("pkg", "rev-missing", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.False(result.Allowed);
-        Assert.Equal(SecurityAccessReasonCodes.Pending, result.ReasonCode);
+        await Assert.That(result.Allowed).IsFalse();
+        await Assert.That(result.ReasonCode).IsEqualTo(SecurityAccessReasonCodes.Pending);
     }
 
-    [Fact]
+    [Test]
     public async Task CheckAsync_UnknownPackage_Allowed()
     {
-        var result = await Create(new InMemoryPackageRepository(), new InMemoryPackageSecurityRepository()).CheckAsync("missing", ct: TestContext.Current.CancellationToken);
+        var result = await Create(new InMemoryPackageRepository(), new InMemoryPackageSecurityRepository()).CheckAsync("missing", ct: TestContext.Current!.Execution.CancellationToken);
 
-        Assert.True(result.Allowed);
+        await Assert.That(result.Allowed).IsTrue();
     }
 }

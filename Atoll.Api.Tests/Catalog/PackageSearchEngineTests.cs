@@ -1,34 +1,34 @@
 using Atoll.Api.Services.Catalog;
 using Atoll.Api.Services.Catalog.Indexing;
 using Atoll.Api.Tests.Support;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Catalog;
 
 public class PackageSearchEngineTests
 {
-    [Fact]
-    public void Hydrate_CallerOrderWithUnknownName_KeepsOrderAndSkipsUnknown()
+    [Test]
+    public async Task Hydrate_CallerOrderWithUnknownName_KeepsOrderAndSkipsUnknown()
     {
         var (engine, snapshot) = CreateEngine();
 
         var result = engine.Hydrate(snapshot, ["portable-pro", "not-real", "shelly-bin"]);
 
-        Assert.Equal(["portable-pro", "shelly-bin"], Names(result), StringComparer.Ordinal);
+        await Assert.That(Names(result)).IsEquivalentTo(["portable-pro", "shelly-bin"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
     }
 
-    [Fact]
-    public void FindByName_OrdinalComparison_MatchesOnlyTheExactName()
+    [Test]
+    public async Task FindByName_OrdinalComparison_MatchesOnlyTheExactName()
     {
         var (engine, snapshot) = CreateEngine();
 
-        Assert.Equal("shelly-bin", engine.FindByName(snapshot, "shelly-bin")?.Name);
-        Assert.Null(engine.FindByName(snapshot, "Shelly-Bin"));
-        Assert.Null(engine.FindByName(snapshot, "not-real"));
+        await Assert.That(engine.FindByName(snapshot, "shelly-bin")?.Name).IsEqualTo("shelly-bin");
+        await Assert.That(engine.FindByName(snapshot, "Shelly-Bin")).IsNull();
+        await Assert.That(engine.FindByName(snapshot, "not-real")).IsNull();
     }
 
-    [Fact]
-    public void MatchProvides_OverlappingPostings_UnionsAndDeduplicates()
+    [Test]
+    public async Task MatchProvides_OverlappingPostings_UnionsAndDeduplicates()
     {
         var engine = new PackageSearchEngine(new PackageIndexStore());
         var snapshot = PackageIndexBuilder.BuildFromPackages(
@@ -39,34 +39,34 @@ public class PackageSearchEngineTests
 
         var matched = engine.MatchProvides(snapshot, Query("alias-one", "alias-two"));
 
-        Assert.Equal(["explicit-provider", "multi-provider"], Sorted(matched), StringComparer.Ordinal);
-        Assert.Empty(engine.MatchProvides(snapshot, Query("alias")));
+        await Assert.That(Sorted(matched)).IsEquivalentTo(["explicit-provider", "multi-provider"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        await Assert.That(engine.MatchProvides(snapshot, Query("alias"))).IsEmpty();
     }
 
-    [Fact]
-    public void MatchWords_EmptyTermSetOrMissingTerm_ReturnsNull()
+    [Test]
+    public async Task MatchWords_EmptyTermSetOrMissingTerm_ReturnsNull()
     {
         var (engine, snapshot) = CreateEngine();
 
-        Assert.Null(engine.MatchWords(snapshot, Query()));
-        Assert.Null(engine.MatchWords(snapshot, Query("handheld", "missing")));
+        await Assert.That(engine.MatchWords(snapshot, Query())).IsNull();
+        await Assert.That(engine.MatchWords(snapshot, Query("handheld", "missing"))).IsNull();
 
         var intersection = engine.MatchWords(snapshot, Query("handheld", "emulator"));
 
-        Assert.NotNull(intersection);
-        Assert.Equal(["portable-pro"], Sorted(intersection), StringComparer.Ordinal);
+        await Assert.That(intersection).IsNotNull();
+        await Assert.That(Sorted(intersection)).IsEquivalentTo(["portable-pro"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
     }
 
-    [Fact]
-    public void All_Snapshot_EnumeratesTheNameDictionary()
+    [Test]
+    public async Task All_Snapshot_EnumeratesTheNameDictionary()
     {
         var (engine, snapshot) = CreateEngine();
 
-        Assert.Equal(snapshot.ByNames.Values, engine.All(snapshot));
+        await Assert.That(engine.All(snapshot)).IsEquivalentTo(snapshot.ByNames.Values, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Capture_AfterGenerationSwap_AnswersTheCapturedGeneration()
+    [Test]
+    public async Task Capture_AfterGenerationSwap_AnswersTheCapturedGeneration()
     {
         var store = new PackageIndexStore();
         store.Replace(TestData.LoadSampleIndexes());
@@ -75,14 +75,14 @@ public class PackageSearchEngineTests
 
         store.Replace(TestData.IndexFromNames(["next-generation"]));
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("shelly-bin", engine.FindByName(captured, "shelly-bin")?.Name);
-            Assert.Null(engine.FindByName(captured, "next-generation"));
-            Assert.Equal("portable-kit", Assert.Single(engine.Hydrate(captured, ["portable-kit"])).Name);
-            Assert.Equal(["next-generation"],
-                Names(engine.All(engine.Capture())), StringComparer.Ordinal);
-        });
+            await Assert.That(engine.FindByName(captured, "shelly-bin")?.Name).IsEqualTo("shelly-bin");
+            await Assert.That(engine.FindByName(captured, "next-generation")).IsNull();
+            var hydrated = await Assert.That(engine.Hydrate(captured, ["portable-kit"])).HasSingleItem();
+            await Assert.That(hydrated.Name).IsEqualTo("portable-kit");
+            await Assert.That(Names(engine.All(engine.Capture()))).IsEquivalentTo(["next-generation"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        }
     }
 
     private static (PackageSearchEngine Engine, SearchIndexData Snapshot) CreateEngine()

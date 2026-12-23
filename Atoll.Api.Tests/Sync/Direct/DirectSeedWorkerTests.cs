@@ -5,8 +5,8 @@ using Atoll.Api.Services.Catalog.Indexing;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit;
 using Atoll.Api.Services.Packages.Persistence;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Sync.Direct;
 
@@ -171,7 +171,7 @@ public class DirectSeedWorkerTests
             NullLogger<DirectSeedWorker>.Instance);
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_EmptyIndex_ReportsIndexEmptyAndStartsNoCycle()
     {
         var status = new DirectSeedStatusStore(enabled: true);
@@ -181,14 +181,14 @@ public class DirectSeedWorkerTests
         var result = await worker.RunCycleAsync(TimeSpan.FromMilliseconds(1), CancellationToken.None);
         var snapshot = status.GetSnapshot();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(DirectSeedCycleOutcome.IndexEmpty, result.Outcome);
-            Assert.Equal(0, snapshot.CyclesStarted);
-        });
+            await Assert.That(result.Outcome).IsEqualTo(DirectSeedCycleOutcome.IndexEmpty);
+            await Assert.That(snapshot.CyclesStarted).IsEqualTo(0);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_NothingMissing_ReportsNothingMissingWithoutSeeding()
     {
         var status = new DirectSeedStatusStore(enabled: true);
@@ -197,15 +197,15 @@ public class DirectSeedWorkerTests
 
         var result = await worker.RunCycleAsync(TimeSpan.FromMilliseconds(1), CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(DirectSeedCycleOutcome.NothingMissing, result.Outcome);
-            Assert.Empty(service.SeedCalls);
-            Assert.Equal(0, status.GetSnapshot().CyclesStarted);
-        });
+            await Assert.That(result.Outcome).IsEqualTo(DirectSeedCycleOutcome.NothingMissing);
+            await Assert.That(service.SeedCalls).IsEmpty();
+            await Assert.That(status.GetSnapshot().CyclesStarted).IsEqualTo(0);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_MissingPackages_SeedsEachAndRecordsStatus()
     {
         var status = new DirectSeedStatusStore(enabled: true);
@@ -220,23 +220,23 @@ public class DirectSeedWorkerTests
         var result = await worker.RunCycleAsync(TimeSpan.FromMilliseconds(1), CancellationToken.None);
         var snapshot = status.GetSnapshot();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(DirectSeedCycleOutcome.Completed, result.Outcome);
-            Assert.Equal(2, result.Seeded);
-            Assert.Equivalent(new[] { "one", "two" }, service.SeedCalls, strict: true);
-            Assert.Equal(1, snapshot.CyclesStarted);
-            Assert.Equal(1, snapshot.CyclesCompleted);
-            Assert.Equal(2, snapshot.Candidates);
-            Assert.Equal(2, snapshot.Seeded);
-            Assert.Equal(0, snapshot.Failed);
-            Assert.Equal(0, snapshot.AlreadyPresent);
-            Assert.NotNull(snapshot.LastStartedUtc);
-            Assert.NotNull(snapshot.LastFinishedUtc);
-        });
+            await Assert.That(result.Outcome).IsEqualTo(DirectSeedCycleOutcome.Completed);
+            await Assert.That(result.Seeded).IsEqualTo(2);
+            await Assert.That(service.SeedCalls).IsEquivalentTo(new[] { "one", "two" });
+            await Assert.That(snapshot.CyclesStarted).IsEqualTo(1);
+            await Assert.That(snapshot.CyclesCompleted).IsEqualTo(1);
+            await Assert.That(snapshot.Candidates).IsEqualTo(2);
+            await Assert.That(snapshot.Seeded).IsEqualTo(2);
+            await Assert.That(snapshot.Failed).IsEqualTo(0);
+            await Assert.That(snapshot.AlreadyPresent).IsEqualTo(0);
+            await Assert.That(snapshot.LastStartedUtc).IsNotNull();
+            await Assert.That(snapshot.LastFinishedUtc).IsNotNull();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_FailingFetch_RecordsFailureAndCompletesCycle()
     {
         var status = new DirectSeedStatusStore(enabled: true);
@@ -249,18 +249,18 @@ public class DirectSeedWorkerTests
         var result = await worker.RunCycleAsync(TimeSpan.FromMilliseconds(1), CancellationToken.None);
         var snapshot = status.GetSnapshot();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(DirectSeedCycleOutcome.Completed, result.Outcome);
-            Assert.Equal(1, result.Seeded);
-            Assert.Equal(["fine"], service.SeedCalls, StringComparer.Ordinal);
-            Assert.Equal(1, snapshot.Seeded);
-            Assert.Equal(1, snapshot.Failed);
-            Assert.Equal(1, snapshot.CyclesCompleted);
-        });
+            await Assert.That(result.Outcome).IsEqualTo(DirectSeedCycleOutcome.Completed);
+            await Assert.That(result.Seeded).IsEqualTo(1);
+            await Assert.That(service.SeedCalls).IsEquivalentTo(["fine"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(snapshot.Seeded).IsEqualTo(1);
+            await Assert.That(snapshot.Failed).IsEqualTo(1);
+            await Assert.That(snapshot.CyclesCompleted).IsEqualTo(1);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_CancelledMidway_EndsCycleAndPairsCounters()
     {
         var status = new DirectSeedStatusStore(enabled: true);
@@ -271,16 +271,15 @@ public class DirectSeedWorkerTests
         var worker = CreateWorker(
             IndexWithPackages(Meta("one"), Meta("two")), new FakePackageRepository([]), source, new FakeSeedService([]), status);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => worker.RunCycleAsync(TimeSpan.FromMilliseconds(1), cts.Token));
+        await Assert.That(() => worker.RunCycleAsync(TimeSpan.FromMilliseconds(1), cts.Token)).Throws<OperationCanceledException>();
 
         // BeginCycle ran, EndCycle ran in finally: counters stay paired even on cancellation.
         var snapshot = status.GetSnapshot();
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(1, snapshot.CyclesStarted);
-            Assert.Equal(1, snapshot.CyclesCompleted);
-            Assert.Equal(1, snapshot.Seeded);
-        });
+            await Assert.That(snapshot.CyclesStarted).IsEqualTo(1);
+            await Assert.That(snapshot.CyclesCompleted).IsEqualTo(1);
+            await Assert.That(snapshot.Seeded).IsEqualTo(1);
+        }
     }
 }

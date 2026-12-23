@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Caching.Hybrid;
-using Xunit;
 
 namespace Atoll.Api.Tests.Support;
 
@@ -13,12 +12,12 @@ public class HybridCacheSemanticsTests
         LocalCacheExpiration = TimeSpan.FromMinutes(5),
     };
 
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static CancellationToken Ct => TestContext.Current!.Execution.CancellationToken;
 
     // Measured: a removal that lands while a factory is in flight does not evict that factory's late
     // store. A value generated before a write can therefore serve for one full TTL after a racing
     // write; the next invalidation or expiry heals it.
-    [Fact]
+    [Test]
     public async Task RemoveByTagAsync_InFlightFactoryLateStore_IsNotEvicted()
     {
         var cache = TestHybridCache.New();
@@ -46,18 +45,18 @@ public class HybridCacheSemanticsTests
         var first = await read1.WaitAsync(TimeSpan.FromSeconds(10), Ct);
         var second = await cache.GetOrCreateAsync("rank.names", FreshAsync, LongLived, ["catalog"], Ct);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("in-flight", first);
-            Assert.Equal("in-flight", second);
-            Assert.Equal(0, freshCalls);
-        });
+            await Assert.That(first).IsEqualTo("in-flight");
+            await Assert.That(second).IsEqualTo("in-flight");
+            await Assert.That(freshCalls).IsEqualTo(0);
+        }
     }
 
     // Measured: expiration is absolute, so a periodic warm that only reads does not keep an entry
     // alive; the entry dies on its own clock and the next reader pays the factory. Storing the value
     // back is what moves the expiry, which is what the ranker's warm relies on.
-    [Fact]
+    [Test]
     public async Task GetOrCreateAsync_AbsoluteExpiration_OnlyReStoreExtendsIt()
     {
         var cache = TestHybridCache.New();
@@ -93,16 +92,16 @@ public class HybridCacheSemanticsTests
         await Task.Delay(1200, Ct);
         await cache.GetOrCreateAsync("re-stored", ReStoredAsync, options, ["catalog"], Ct);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(2, hitBuilds);
-            Assert.Equal(1, reStoredBuilds);
-        });
+            await Assert.That(hitBuilds).IsEqualTo(2);
+            await Assert.That(reStoredBuilds).IsEqualTo(1);
+        }
     }
 
     // Measured: an already-cancelled caller token throws before the factory runs, so a cached read
     // needs no ThrowIfCancellationRequested prologue of its own.
-    [Fact]
+    [Test]
     public async Task GetOrCreateAsync_PrecancelledToken_ThrowsWithoutInvokingFactory()
     {
         var cache = TestHybridCache.New();
@@ -116,15 +115,15 @@ public class HybridCacheSemanticsTests
             return new ValueTask<string>("never served");
         }
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            cache.GetOrCreateAsync("rank.names", FactoryAsync, LongLived, cancellationToken: cancelled.Token).AsTask());
+        await Assert.That(() =>
+            cache.GetOrCreateAsync("rank.names", FactoryAsync, LongLived, cancellationToken: cancelled.Token).AsTask()).Throws<OperationCanceledException>();
 
-        Assert.Equal(0, calls);
+        await Assert.That(calls).IsEqualTo(0);
     }
 
     // Measured: the factory token cancels only when every waiter is gone, so a caller aborting its
     // request cannot kill a shared rebuild; the remaining waiter gets the value and it is cached.
-    [Fact]
+    [Test]
     public async Task GetOrCreateAsync_WaiterAbortsWithAnotherWaiting_KeepsRebuildAlive()
     {
         var cache = TestHybridCache.New();
@@ -157,19 +156,18 @@ public class HybridCacheSemanticsTests
         // Await the abort before releasing the factory. The aborted join cancels on its own token, so
         // this pins that it leaves while the rebuild is still blocked; releasing first races the
         // shared completion, which can win and serve the value to the aborted wait instead.
-        await Assert.ThrowsAsync<OperationCanceledException>(
-            () => waiterA.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => waiterA.WaitAsync(TimeSpan.FromSeconds(10), Ct));
 
         release.TrySetResult();
         var b = await waiterB.WaitAsync(TimeSpan.FromSeconds(10), Ct);
         var third = await cache.GetOrCreateAsync("rank.names", FactoryAsync, LongLived, cancellationToken: Ct);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.False(factorySawCancellation);
-            Assert.Equal("shared", b);
-            Assert.Equal("shared", third);
-            Assert.Equal(1, calls);
-        });
+            await Assert.That(factorySawCancellation).IsFalse();
+            await Assert.That(b).IsEqualTo("shared");
+            await Assert.That(third).IsEqualTo("shared");
+            await Assert.That(calls).IsEqualTo(1);
+        }
     }
 }

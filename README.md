@@ -100,13 +100,13 @@ Note: double underscores (`__`) are the standard .NET convention for nesting con
 Fast tests without Docker:
 
 ```bash
-dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --filter-not-trait "Category=RequiresGit" --filter-not-trait "Category=RequiresMongo"
+dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --treenode-filter "/*/*/*/*[(Category!=RequiresGit)&(Category!=RequiresMongo)]"
 ```
 
 Mongo-backed tests:
 
 ```bash
-dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --filter-trait "Category=RequiresMongo"
+dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --treenode-filter "/*/*/*/*[Category=RequiresMongo]"
 ```
 
 Full suite:

@@ -1,6 +1,5 @@
 using Atoll.Api.Services.Git;
 using Atoll.Api.Services.Security;
-using Xunit;
 using Atoll.Api.Services.Packages.Persistence;
 
 namespace Atoll.Api.Tests.Packages.Git;
@@ -11,34 +10,34 @@ public class GitRepositoryCacheTests
     private static readonly DateTimeOffset T1 = new(2026, 1, 2, 0, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset T2 = new(2026, 1, 3, 0, 0, 0, TimeSpan.Zero);
 
-    [Fact]
-    public void IsRevisionServable_SecurityDisabled_ServesEveryRevision()
+    [Test]
+    public async Task IsRevisionServable_SecurityDisabled_ServesEveryRevision()
     {
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.True(GitRepositoryCache.IsRevisionServable(false, null));
-            Assert.True(GitRepositoryCache.IsRevisionServable(false, SecurityStatus.Pending));
-            Assert.True(GitRepositoryCache.IsRevisionServable(false, SecurityStatus.Verified));
-            Assert.True(GitRepositoryCache.IsRevisionServable(false, SecurityStatus.Flagged));
-            Assert.True(GitRepositoryCache.IsRevisionServable(false, SecurityStatus.Error));
-        });
+            await Assert.That(GitRepositoryCache.IsRevisionServable(false, null)).IsTrue();
+            await Assert.That(GitRepositoryCache.IsRevisionServable(false, SecurityStatus.Pending)).IsTrue();
+            await Assert.That(GitRepositoryCache.IsRevisionServable(false, SecurityStatus.Verified)).IsTrue();
+            await Assert.That(GitRepositoryCache.IsRevisionServable(false, SecurityStatus.Flagged)).IsTrue();
+            await Assert.That(GitRepositoryCache.IsRevisionServable(false, SecurityStatus.Error)).IsTrue();
+        }
     }
 
-    [Fact]
-    public void IsRevisionServable_SecurityEnabled_ServesOnlyVerifiedRevisions()
+    [Test]
+    public async Task IsRevisionServable_SecurityEnabled_ServesOnlyVerifiedRevisions()
     {
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.True(GitRepositoryCache.IsRevisionServable(true, SecurityStatus.Verified));
-            Assert.False(GitRepositoryCache.IsRevisionServable(true, SecurityStatus.Pending));
-            Assert.False(GitRepositoryCache.IsRevisionServable(true, SecurityStatus.Flagged));
-            Assert.False(GitRepositoryCache.IsRevisionServable(true, SecurityStatus.Error));
-            Assert.False(GitRepositoryCache.IsRevisionServable(true, null));
-        });
+            await Assert.That(GitRepositoryCache.IsRevisionServable(true, SecurityStatus.Verified)).IsTrue();
+            await Assert.That(GitRepositoryCache.IsRevisionServable(true, SecurityStatus.Pending)).IsFalse();
+            await Assert.That(GitRepositoryCache.IsRevisionServable(true, SecurityStatus.Flagged)).IsFalse();
+            await Assert.That(GitRepositoryCache.IsRevisionServable(true, SecurityStatus.Error)).IsFalse();
+            await Assert.That(GitRepositoryCache.IsRevisionServable(true, null)).IsFalse();
+        }
     }
 
-    [Fact]
-    public void ComputeHistoryMarker_SecurityDisabled_IgnoresScanStatuses()
+    [Test]
+    public async Task ComputeHistoryMarker_SecurityDisabled_IgnoresScanStatuses()
     {
         var doc = TestDoc("rev-3", ("rev-1", T0), ("rev-2", T1), ("rev-3", T2));
         var statuses = new Dictionary<string, SecurityStatus>(StringComparer.Ordinal)
@@ -51,15 +50,15 @@ public class GitRepositoryCacheTests
         var without = GitRepositoryCache.ComputeHistoryMarker(doc, false, null);
         var with = GitRepositoryCache.ComputeHistoryMarker(doc, false, statuses);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("git-v5\nrev-3\nrev-1\nrev-2\nrev-3", without);
-            Assert.Equal(without, with);
-        });
+            await Assert.That(without).IsEqualTo("git-v5\nrev-3\nrev-1\nrev-2\nrev-3");
+            await Assert.That(with).IsEqualTo(without);
+        }
     }
 
-    [Fact]
-    public void ComputeHistoryMarker_SecurityEnabled_ListsStatusesInMaterializationOrder()
+    [Test]
+    public async Task ComputeHistoryMarker_SecurityEnabled_ListsStatusesInMaterializationOrder()
     {
         // Revisions are stored newest-first; the marker must enumerate them in CreatedAt order.
         var doc = TestDoc("rev-3", ("rev-3", T2), ("rev-1", T0), ("rev-2", T1));
@@ -70,12 +69,11 @@ public class GitRepositoryCacheTests
             ["rev-3"] = SecurityStatus.Flagged
         };
 
-        Assert.Equal("git-v5\nrev-3\nrev-1:Pending\nrev-2:Verified\nrev-3:Flagged",
-            GitRepositoryCache.ComputeHistoryMarker(doc, true, statuses));
+        await Assert.That(GitRepositoryCache.ComputeHistoryMarker(doc, true, statuses)).IsEqualTo("git-v5\nrev-3\nrev-1:Pending\nrev-2:Verified\nrev-3:Flagged");
     }
 
-    [Fact]
-    public void ComputeHistoryMarker_ScanStatusFlips_Changes()
+    [Test]
+    public async Task ComputeHistoryMarker_ScanStatusFlips_Changes()
     {
         var doc = TestDoc("rev-2", ("rev-1", T0), ("rev-2", T1));
         var flagged = new Dictionary<string, SecurityStatus>(StringComparer.Ordinal)
@@ -89,12 +87,11 @@ public class GitRepositoryCacheTests
             ["rev-2"] = SecurityStatus.Verified
         };
 
-        Assert.NotEqual(GitRepositoryCache.ComputeHistoryMarker(doc, true, verified),
-            GitRepositoryCache.ComputeHistoryMarker(doc, true, flagged), StringComparer.Ordinal);
+        await Assert.That(GitRepositoryCache.ComputeHistoryMarker(doc, true, flagged)).IsNotEqualTo(GitRepositoryCache.ComputeHistoryMarker(doc, true, verified));
     }
 
-    [Fact]
-    public void ComputeHistoryMarker_ScanDocumentAppearsOrDisappears_Changes()
+    [Test]
+    public async Task ComputeHistoryMarker_ScanDocumentAppearsOrDisappears_Changes()
     {
         var doc = TestDoc("rev-2", ("rev-1", T0), ("rev-2", T1));
         var full = new Dictionary<string, SecurityStatus>(StringComparer.Ordinal)
@@ -104,22 +101,20 @@ public class GitRepositoryCacheTests
         };
         var neverScanned = new Dictionary<string, SecurityStatus>(StringComparer.Ordinal) { ["rev-2"] = SecurityStatus.Verified };
 
-        Assert.NotEqual(GitRepositoryCache.ComputeHistoryMarker(doc, true, neverScanned),
-            GitRepositoryCache.ComputeHistoryMarker(doc, true, full), StringComparer.Ordinal);
+        await Assert.That(GitRepositoryCache.ComputeHistoryMarker(doc, true, full)).IsNotEqualTo(GitRepositoryCache.ComputeHistoryMarker(doc, true, neverScanned));
     }
 
-    [Fact]
-    public void ComputeHistoryMarker_SecurityToggled_Changes()
+    [Test]
+    public async Task ComputeHistoryMarker_SecurityToggled_Changes()
     {
         var doc = TestDoc("rev-1", ("rev-1", T0));
         var statuses = new Dictionary<string, SecurityStatus>(StringComparer.Ordinal) { ["rev-1"] = SecurityStatus.Verified };
 
-        Assert.NotEqual(GitRepositoryCache.ComputeHistoryMarker(doc, false, null),
-            GitRepositoryCache.ComputeHistoryMarker(doc, true, statuses), StringComparer.Ordinal);
+        await Assert.That(GitRepositoryCache.ComputeHistoryMarker(doc, true, statuses)).IsNotEqualTo(GitRepositoryCache.ComputeHistoryMarker(doc, false, null));
     }
 
-    [Fact]
-    public void ComputeHistoryMarker_RevisionAgesOut_Changes()
+    [Test]
+    public async Task ComputeHistoryMarker_RevisionAgesOut_Changes()
     {
         var withOldRevision = TestDoc("rev-2", ("rev-1", T0), ("rev-2", T1));
         var withoutOldRevision = TestDoc("rev-2", ("rev-2", T1));
@@ -129,8 +124,7 @@ public class GitRepositoryCacheTests
             ["rev-2"] = SecurityStatus.Verified
         };
 
-        Assert.NotEqual(GitRepositoryCache.ComputeHistoryMarker(withoutOldRevision, true, statuses),
-            GitRepositoryCache.ComputeHistoryMarker(withOldRevision, true, statuses), StringComparer.Ordinal);
+        await Assert.That(GitRepositoryCache.ComputeHistoryMarker(withOldRevision, true, statuses)).IsNotEqualTo(GitRepositoryCache.ComputeHistoryMarker(withoutOldRevision, true, statuses));
     }
 
     private static PackageDocument TestDoc(string headRevisionId, params (string Id, DateTimeOffset At)[] revisions)

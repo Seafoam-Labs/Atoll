@@ -60,13 +60,13 @@ jobs:
           dotnet-version: 11.0.x
 
       - name: Fast tier
-        run: dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj -p:SkipTailwind=true --filter-not-trait "Category=RequiresGit" --filter-not-trait "Category=RequiresMongo"
+        run: dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj -p:SkipTailwind=true --treenode-filter "/*/*/*/*[(Category!=RequiresGit)&(Category!=RequiresMongo)]"
 
       - name: Git tier
-        run: dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj -p:SkipTailwind=true --filter-trait "Category=RequiresGit"
+        run: dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj -p:SkipTailwind=true --treenode-filter "/*/*/*/*[Category=RequiresGit]"
 
       - name: Mongo tier
-        run: dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj -p:SkipTailwind=true --filter-trait "Category=RequiresMongo"
+        run: dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj -p:SkipTailwind=true --treenode-filter "/*/*/*/*[Category=RequiresMongo]"
 
   plan:
     name: Terraform plan

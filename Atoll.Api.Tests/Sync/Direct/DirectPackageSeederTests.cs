@@ -8,7 +8,7 @@ using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Sync.Direct;
 
@@ -63,7 +63,7 @@ public class DirectPackageSeederTests
         return (seeder, source, repo);
     }
 
-    [Fact]
+    [Test]
     public async Task SeedAsync_SplitPackage_FetchesResolvedPkgBaseAndPersistsFiles()
     {
         // Split packages have pkgname != pkgbase; the clone source must see the base.
@@ -74,34 +74,34 @@ public class DirectPackageSeederTests
         ]));
         var (seeder, source, repo) = CreateSeeder(store);
 
-        await seeder.SeedAsync("libfoo", TestContext.Current.CancellationToken);
+        await seeder.SeedAsync("libfoo", TestContext.Current!.Execution.CancellationToken);
 
-        var persisted = await repo.GetRevisionAsync("libfoo", (await repo.GetHeadAsync("libfoo", TestContext.Current.CancellationToken))!.HeadRevisionId, TestContext.Current.CancellationToken);
-        Assert.Multiple(() =>
+        var persisted = await repo.GetRevisionAsync("libfoo", (await repo.GetHeadAsync("libfoo", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId, TestContext.Current!.Execution.CancellationToken);
+        using (Assert.Multiple())
         {
-            Assert.Equal(["foo"], source.FetchedBases, StringComparer.Ordinal);
-            Assert.Equivalent(BaseFiles.Keys, persisted!.Files.Keys, strict: true);
-        });
+            await Assert.That(source.FetchedBases).IsEquivalentTo(["foo"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(persisted!.Files.Keys).IsEquivalentTo(BaseFiles.Keys);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task SeedAsync_ExistingPackage_ThrowsConflictWithoutFetching()
     {
         var (seeder, source, repo) = CreateSeeder();
 
-        await seeder.SeedAsync("shelly", TestContext.Current.CancellationToken);
-        await Assert.ThrowsAsync<PackageConflictException>(async () => await seeder.SeedAsync("shelly", TestContext.Current.CancellationToken));
-        var packageCount = await repo.CountAsync(TestContext.Current.CancellationToken);
+        await seeder.SeedAsync("shelly", TestContext.Current!.Execution.CancellationToken);
+        await Assert.ThrowsExactlyAsync<PackageConflictException>(async () => await seeder.SeedAsync("shelly", TestContext.Current!.Execution.CancellationToken));
+        var packageCount = await repo.CountAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(["shelly"], source.FetchedBases, StringComparer.Ordinal);
-            Assert.Equal(1, packageCount);
-        });
+            await Assert.That(source.FetchedBases).IsEquivalentTo(["shelly"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(packageCount).IsEqualTo(1);
+        }
     }
 
-    [Fact]
-    public void ResolvePackageBase_SplitPackage_ReturnsPkgBaseNotPkgName()
+    [Test]
+    public async Task ResolvePackageBase_SplitPackage_ReturnsPkgBaseNotPkgName()
     {
         // Split packages (e.g. "libfoo" / "libfoo-devel" under base "foo") have
         // pkgname != pkgbase; AUR Git URLs are keyed by pkgbase.
@@ -113,15 +113,15 @@ public class DirectPackageSeederTests
 
         var (seeder, _, _) = CreateSeeder(store);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("foo", seeder.ResolvePackageBase("libfoo"));
-            Assert.Equal("foo", seeder.ResolvePackageBase("libfoo-devel"));
-        });
+            await Assert.That(seeder.ResolvePackageBase("libfoo")).IsEqualTo("foo");
+            await Assert.That(seeder.ResolvePackageBase("libfoo-devel")).IsEqualTo("foo");
+        }
     }
 
-    [Fact]
-    public void ResolvePackageBase_NonSplitPackage_ReturnsPkgName()
+    [Test]
+    public async Task ResolvePackageBase_NonSplitPackage_ReturnsPkgName()
     {
         var store = new PackageIndexStore();
         store.Replace(PackageIndexBuilder.BuildFromPackages([
@@ -130,17 +130,17 @@ public class DirectPackageSeederTests
 
         var (seeder, _, _) = CreateSeeder(store);
 
-        Assert.Equal("shelly", seeder.ResolvePackageBase("shelly"));
+        await Assert.That(seeder.ResolvePackageBase("shelly")).IsEqualTo("shelly");
     }
 
-    [Fact]
-    public void ResolvePackageBase_UnknownPackage_FallsBackToPkgName()
+    [Test]
+    public async Task ResolvePackageBase_UnknownPackage_FallsBackToPkgName()
     {
         // Cold start or stale index: fall back to pkgname so non-split packages
         // can still be seeded. Split packages will fail at clone time, which is
         // the pre-fix behavior and surfaces the missing index entry in logs.
         var (seeder, _, _) = CreateSeeder(new PackageIndexStore());
 
-        Assert.Equal("anything", seeder.ResolvePackageBase("anything"));
+        await Assert.That(seeder.ResolvePackageBase("anything")).IsEqualTo("anything");
     }
 }

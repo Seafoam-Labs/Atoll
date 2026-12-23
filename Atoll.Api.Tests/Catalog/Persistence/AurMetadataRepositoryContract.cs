@@ -1,6 +1,5 @@
 using Atoll.Api.Services.Catalog;
 using Atoll.Api.Services.Catalog.Persistence;
-using Xunit;
 
 namespace Atoll.Api.Tests.Catalog.Persistence;
 
@@ -8,7 +7,7 @@ public abstract class AurMetadataRepositoryContract
 {
     private protected abstract IAurMetadataRepository CreateRepository();
 
-    [Fact]
+    [Test]
     public async Task LoadAsync_EmptyRepository_ReturnsEmptyAndZeroCount()
     {
         var repo = CreateRepository();
@@ -16,14 +15,14 @@ public abstract class AurMetadataRepositoryContract
         var count = await repo.CountAsync(CancellationToken.None);
         var loaded = await repo.LoadAsync(CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(0, count);
-            Assert.Empty(loaded);
-        });
+            await Assert.That(count).IsEqualTo(0);
+            await Assert.That(loaded).IsEmpty();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task SyncAsync_FullSnapshot_RoundTripsThroughLoadAsync()
     {
         var repo = CreateRepository();
@@ -34,18 +33,15 @@ public abstract class AurMetadataRepositoryContract
         var loaded = await repo.LoadAsync(CancellationToken.None);
         var count = await repo.CountAsync(CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(packages.Count, count);
-            Assert.Equal(packages.Count, loaded.Count);
-            Assert.Equivalent(
-                packages.Select(p => p.Name).Order(StringComparer.Ordinal),
-                loaded.Select(p => p.Name).Order(StringComparer.Ordinal),
-                strict: true);
-        });
+            await Assert.That(count).IsEqualTo(packages.Count);
+            await Assert.That(loaded.Count).IsEqualTo(packages.Count);
+            await Assert.That(loaded.Select(p => p.Name).Order(StringComparer.Ordinal)).IsEquivalentTo(packages.Select(p => p.Name).Order(StringComparer.Ordinal));
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task SyncAsync_MixedDelta_UpsertsInsertsRemovesAndKeepsUntouched()
     {
         var repo = CreateRepository();
@@ -69,18 +65,18 @@ public abstract class AurMetadataRepositoryContract
         var count = await repo.CountAsync(CancellationToken.None);
         var byName = loaded.ToDictionary(p => p.Name, StringComparer.Ordinal);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(3, count);
-            Assert.False(byName.ContainsKey(vanished.Name));
-            Assert.Equal(unchanged, byName[unchanged.Name]);
-            Assert.Equal("1.1-1", byName[changed.Name].Version);
-            Assert.Equal(7, byName[changed.Name].NumVotes);
-            Assert.True(byName.ContainsKey("portable-next"));
-        });
+            await Assert.That(count).IsEqualTo(3);
+            await Assert.That(byName.ContainsKey(vanished.Name)).IsFalse();
+            await Assert.That(byName[unchanged.Name]).IsEqualTo(unchanged);
+            await Assert.That(byName[changed.Name].Version).IsEqualTo("1.1-1");
+            await Assert.That(byName[changed.Name].NumVotes).IsEqualTo(7);
+            await Assert.That(byName.ContainsKey("portable-next")).IsTrue();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task SyncAsync_EmptyDelta_ChangesNothing()
     {
         var repo = CreateRepository();
@@ -93,14 +89,14 @@ public abstract class AurMetadataRepositoryContract
         var after = await repo.LoadAsync(CancellationToken.None);
         var count = await repo.CountAsync(CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(packages.Count, count);
-            Assert.Equivalent(before, after, strict: true);
-        });
+            await Assert.That(count).IsEqualTo(packages.Count);
+            await Assert.That(after).IsEquivalentTo(before);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task SyncAsync_RepeatedWithSameSnapshot_KeepsOneDocumentPerName()
     {
         var repo = CreateRepository();
@@ -113,17 +109,15 @@ public abstract class AurMetadataRepositoryContract
         var loaded = await repo.LoadAsync(CancellationToken.None);
         var count = await repo.CountAsync(CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(packages.Count, count);
-            Assert.Equal(packages.Count, loaded.Count);
-            Assert.Equal(
-                loaded.Count,
-                loaded.Select(p => p.Name).Distinct(StringComparer.Ordinal).Count());
-        });
+            await Assert.That(count).IsEqualTo(packages.Count);
+            await Assert.That(loaded.Count).IsEqualTo(packages.Count);
+            await Assert.That(loaded.Select(p => p.Name).Distinct(StringComparer.Ordinal).Count()).IsEqualTo(loaded.Count);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task SyncAsync_PreservesAllFields()
     {
         var repo = CreateRepository();
@@ -161,57 +155,57 @@ public abstract class AurMetadataRepositoryContract
         await repo.SyncAsync(FullSync([original]), CancellationToken.None);
         var loaded = await repo.LoadAsync(CancellationToken.None);
 
-        var pkg = Assert.Single(loaded);
+        var pkg = await Assert.That(loaded).HasSingleItem();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(original.Id, pkg.Id);
-            Assert.Equal(original.Name, pkg.Name);
-            Assert.Equal(original.PackageBaseId, pkg.PackageBaseId);
-            Assert.Equal(original.PackageBase, pkg.PackageBase);
-            Assert.Equal(original.Version, pkg.Version);
-            Assert.Equal(original.Description, pkg.Description);
-            Assert.Equal(original.Url, pkg.Url);
-            Assert.Equal(original.NumVotes, pkg.NumVotes);
-            Assert.Equal(original.Popularity, pkg.Popularity);
-            Assert.Equal(original.OutOfDate, pkg.OutOfDate);
-            Assert.Equal(original.Maintainer, pkg.Maintainer);
-            Assert.Equal(original.Submitter, pkg.Submitter);
-            Assert.Equal(original.FirstSubmitted, pkg.FirstSubmitted);
-            Assert.Equal(original.LastModified, pkg.LastModified);
-            Assert.Equal(original.UrlPath, pkg.UrlPath);
-            Assert.Equivalent(original.Depends, pkg.Depends, strict: true);
-            Assert.Equivalent(original.MakeDepends, pkg.MakeDepends, strict: true);
-            Assert.Equivalent(original.OptDepends, pkg.OptDepends, strict: true);
-            Assert.Equivalent(original.Conflicts, pkg.Conflicts, strict: true);
-            Assert.Equivalent(original.Provides, pkg.Provides, strict: true);
-            Assert.Equivalent(original.License, pkg.License, strict: true);
-            Assert.Equivalent(original.Keywords, pkg.Keywords, strict: true);
-            Assert.Equivalent(original.CoMaintainers, pkg.CoMaintainers, strict: true);
-            Assert.Equivalent(original.CheckDepends, pkg.CheckDepends, strict: true);
-            Assert.Equivalent(original.Groups, pkg.Groups, strict: true);
-            Assert.Equivalent(original.Replaces, pkg.Replaces, strict: true);
-        });
+            await Assert.That(pkg.Id).IsEqualTo(original.Id);
+            await Assert.That(pkg.Name).IsEqualTo(original.Name);
+            await Assert.That(pkg.PackageBaseId).IsEqualTo(original.PackageBaseId);
+            await Assert.That(pkg.PackageBase).IsEqualTo(original.PackageBase);
+            await Assert.That(pkg.Version).IsEqualTo(original.Version);
+            await Assert.That(pkg.Description).IsEqualTo(original.Description);
+            await Assert.That(pkg.Url).IsEqualTo(original.Url);
+            await Assert.That(pkg.NumVotes).IsEqualTo(original.NumVotes);
+            await Assert.That(pkg.Popularity).IsEqualTo(original.Popularity);
+            await Assert.That(pkg.OutOfDate).IsEqualTo(original.OutOfDate);
+            await Assert.That(pkg.Maintainer).IsEqualTo(original.Maintainer);
+            await Assert.That(pkg.Submitter).IsEqualTo(original.Submitter);
+            await Assert.That(pkg.FirstSubmitted).IsEqualTo(original.FirstSubmitted);
+            await Assert.That(pkg.LastModified).IsEqualTo(original.LastModified);
+            await Assert.That(pkg.UrlPath).IsEqualTo(original.UrlPath);
+            await Assert.That(pkg.Depends).IsEquivalentTo(original.Depends);
+            await Assert.That(pkg.MakeDepends).IsEquivalentTo(original.MakeDepends);
+            await Assert.That(pkg.OptDepends).IsEquivalentTo(original.OptDepends);
+            await Assert.That(pkg.Conflicts).IsEquivalentTo(original.Conflicts);
+            await Assert.That(pkg.Provides).IsEquivalentTo(original.Provides);
+            await Assert.That(pkg.License).IsEquivalentTo(original.License);
+            await Assert.That(pkg.Keywords).IsEquivalentTo(original.Keywords);
+            await Assert.That(pkg.CoMaintainers).IsEquivalentTo(original.CoMaintainers);
+            await Assert.That(pkg.CheckDepends).IsEquivalentTo(original.CheckDepends);
+            await Assert.That(pkg.Groups).IsEquivalentTo(original.Groups);
+            await Assert.That(pkg.Replaces).IsEquivalentTo(original.Replaces);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task DeleteAsync_RemovesEverything()
     {
         var repo = CreateRepository();
 
         await repo.SyncAsync(FullSync(SamplePackages()), CancellationToken.None);
-        Assert.True(await repo.CountAsync(CancellationToken.None) > 0);
+        await Assert.That(await repo.CountAsync(CancellationToken.None) > 0).IsTrue();
 
         await repo.DeleteAsync(CancellationToken.None);
 
         var count = await repo.CountAsync(CancellationToken.None);
         var loaded = await repo.LoadAsync(CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(0, count);
-            Assert.Empty(loaded);
-        });
+            await Assert.That(count).IsEqualTo(0);
+            await Assert.That(loaded).IsEmpty();
+        }
     }
 
     private protected static AurMetadataDelta FullSync(IEnumerable<AurPackageMetadata> packages)

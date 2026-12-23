@@ -1,14 +1,13 @@
 using System.Text.Json;
 using Atoll.Api.Services.Catalog.Refresh;
 using Atoll.Api.Services.Metrics;
-using Xunit;
 
 namespace Atoll.Api.Tests.Catalog.Refresh;
 
 public class MetadataRefreshMetricPublisherTests
 {
-    [Fact]
-    public void Publish_WritesOneStandaloneEmfDocument()
+    [Test]
+    public async Task Publish_WritesOneStandaloneEmfDocument()
     {
         var output = new StringWriter();
         var publisher = new MetadataRefreshMetricPublisher(output);
@@ -27,39 +26,39 @@ public class MetadataRefreshMetricPublisherTests
         publisher.Publish(status, PackageIndexRefreshOutcome.Failed);
 
         var lines = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-        var line = Assert.Single(lines);
+        var line = await Assert.That(lines).HasSingleItem();
 
         using var document = JsonDocument.Parse(line);
         var root = document.RootElement;
         var aws = root.GetProperty("_aws");
         var directive = aws.GetProperty("CloudWatchMetrics")[0];
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            Assert.InRange(aws.GetProperty("Timestamp").GetInt64(), now - 60_000, now + 60_000);
-            Assert.Equal("Atoll/MetadataRefresh", directive.GetProperty("Namespace").GetString());
+            await Assert.That(aws.GetProperty("Timestamp").GetInt64()).IsBetween(now - 60_000,now + 60_000);
+            await Assert.That(directive.GetProperty("Namespace").GetString()).IsEqualTo("Atoll/MetadataRefresh");
 
             // One empty dimension set: the EMF schema requires at least one set, and an
             // empty set publishes the metric without dimensions.
             var dimensions = directive.GetProperty("Dimensions");
-            Assert.Equal(1, dimensions.GetArrayLength());
-            Assert.Equal(0, dimensions[0].GetArrayLength());
+            await Assert.That(dimensions.GetArrayLength()).IsEqualTo(1);
+            await Assert.That(dimensions[0].GetArrayLength()).IsEqualTo(0);
 
             var metric = directive.GetProperty("Metrics")[0];
-            Assert.Equal("RefreshConsecutiveFailures", metric.GetProperty("Name").GetString());
-            Assert.Equal("Count", metric.GetProperty("Unit").GetString());
+            await Assert.That(metric.GetProperty("Name").GetString()).IsEqualTo("RefreshConsecutiveFailures");
+            await Assert.That(metric.GetProperty("Unit").GetString()).IsEqualTo("Count");
 
-            Assert.Equal(4, root.GetProperty("RefreshConsecutiveFailures").GetInt64());
-            Assert.Equal("Failed", root.GetProperty("Outcome").GetString());
-            Assert.Equal(123, root.GetProperty("Attempts").GetInt64());
-            Assert.Equal(117, root.GetProperty("Successes").GetInt64());
-            Assert.Equal(6, root.GetProperty("Failures").GetInt64());
-        });
+            await Assert.That(root.GetProperty("RefreshConsecutiveFailures").GetInt64()).IsEqualTo(4);
+            await Assert.That(root.GetProperty("Outcome").GetString()).IsEqualTo("Failed");
+            await Assert.That(root.GetProperty("Attempts").GetInt64()).IsEqualTo(123);
+            await Assert.That(root.GetProperty("Successes").GetInt64()).IsEqualTo(117);
+            await Assert.That(root.GetProperty("Failures").GetInt64()).IsEqualTo(6);
+        }
     }
 
-    [Fact]
-    public void Publish_OnSuccess_WritesZero()
+    [Test]
+    public async Task Publish_OnSuccess_WritesZero()
     {
         var output = new StringWriter();
         var publisher = new MetadataRefreshMetricPublisher(output);
@@ -78,6 +77,6 @@ public class MetadataRefreshMetricPublisherTests
         publisher.Publish(status, PackageIndexRefreshOutcome.Refreshed);
 
         using var document = JsonDocument.Parse(output.ToString());
-        Assert.Equal(0, document.RootElement.GetProperty("RefreshConsecutiveFailures").GetInt64());
+        await Assert.That(document.RootElement.GetProperty("RefreshConsecutiveFailures").GetInt64()).IsEqualTo(0);
     }
 }

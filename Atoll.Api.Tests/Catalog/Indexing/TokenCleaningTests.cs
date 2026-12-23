@@ -1,101 +1,101 @@
 using Atoll.Api.Services.Catalog.Indexing;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Catalog.Indexing;
 
 public class TokenCleaningTests
 {
-    [Fact]
-    public void SplitAndClean_Separators_SplitIntoTokens()
+    [Test]
+    public async Task SplitAndClean_Separators_SplitIntoTokens()
     {
-        Assert.Equal(["foo", "bar", "baz"], Clean("foo-bar.baz"));
+        await Assert.That(Clean("foo-bar.baz")).IsEquivalentTo(["foo", "bar", "baz"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void SplitAndClean_CamelCaseBoundaries_SplitIntoTokens()
+    [Test]
+    public async Task SplitAndClean_CamelCaseBoundaries_SplitIntoTokens()
     {
-        Assert.Equal(["foo", "bar", "baz"], Clean("FooBarBaz"));
+        await Assert.That(Clean("FooBarBaz")).IsEquivalentTo(["foo", "bar", "baz"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void SplitAndClean_TokensBelowLengthFloor_DropsUnlessAllowedShort()
+    [Test]
+    public async Task SplitAndClean_TokensBelowLengthFloor_DropsUnlessAllowedShort()
     {
-        Assert.Equal(["abc"], Clean("ab", "abc"));
-        Assert.Equal(["i3"], Clean("i3"));
-        Assert.Equal(["xz"], Clean("xz"));
+        await Assert.That(Clean("ab", "abc")).IsEquivalentTo(["abc"], CollectionOrdering.Matching);
+        await Assert.That(Clean("i3")).IsEquivalentTo(["i3"], CollectionOrdering.Matching);
+        await Assert.That(Clean("xz")).IsEquivalentTo(["xz"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void SplitAndClean_NonAscii_DropsToken()
+    [Test]
+    public async Task SplitAndClean_NonAscii_DropsToken()
     {
-        Assert.Empty(Clean("café"));
+        await Assert.That(Clean("café")).IsEmpty();
     }
 
-    [Fact]
-    public void SplitAndClean_LeadingTwoDigits_DropsButKeepsSingleLeadingDigit()
+    [Test]
+    public async Task SplitAndClean_LeadingTwoDigits_DropsButKeepsSingleLeadingDigit()
     {
-        Assert.Empty(Clean("30fps"));
-        Assert.Equal(["3dfoo"], Clean("3dfoo"));
+        await Assert.That(Clean("30fps")).IsEmpty();
+        await Assert.That(Clean("3dfoo")).IsEquivalentTo(["3dfoo"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void SplitAndClean_PureNumeric_DropsToken()
+    [Test]
+    public async Task SplitAndClean_PureNumeric_DropsToken()
     {
-        Assert.Empty(Clean("1337"));
+        await Assert.That(Clean("1337")).IsEmpty();
     }
 
-    [Fact]
-    public void SplitAndClean_ProseStopWords_DropsButKeepsNameTokens()
+    [Test]
+    public async Task SplitAndClean_ProseStopWords_DropsButKeepsNameTokens()
     {
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Empty(Clean("the", "and", "with"));
-            Assert.Equal(["git", "api"], Clean("git", "api"));
-        });
+            await Assert.That(Clean("the", "and", "with")).IsEmpty();
+            await Assert.That(Clean("git", "api")).IsEquivalentTo(["git", "api"], CollectionOrdering.Matching);
+        }
     }
 
-    [Fact]
-    public void SplitAndClean_RepeatedTokensAndSplits_Deduplicates()
+    [Test]
+    public async Task SplitAndClean_RepeatedTokensAndSplits_Deduplicates()
     {
-        Assert.Equal(["foo"], Clean("foo", "foo"));
-        Assert.Equal(["foo"], Clean("foo-foo"));
+        await Assert.That(Clean("foo", "foo")).IsEquivalentTo(["foo"], CollectionOrdering.Matching);
+        await Assert.That(Clean("foo-foo")).IsEquivalentTo(["foo"], CollectionOrdering.Matching);
     }
 
-    [Theory]
-    [InlineData("foo", "foo")]
-    [InlineData("Foo", "foo")]
-    [InlineData("i3", "i3")]
-    [InlineData("ab", null)]
-    [InlineData("the", null)]
-    [InlineData("1337", null)]
-    [InlineData("30fps", null)]
-    [InlineData("café", null)]
+    [Test]
+    [Arguments("foo", "foo")]
+    [Arguments("Foo", "foo")]
+    [Arguments("i3", "i3")]
+    [Arguments("ab", null)]
+    [Arguments("the", null)]
+    [Arguments("1337", null)]
+    [Arguments("30fps", null)]
+    [Arguments("café", null)]
     // DEL is inside the accepted printable range
-    [InlineData("ab\u007Fc", "ab\u007Fc")]
+    [Arguments("ab\u007Fc", "ab\u007Fc")]
     // other controls reject
-    [InlineData("a\u0001bc", null)]
-    public void NormalizePosting_Segment_AppliesTheIndexingFilters(string segment, string? expected)
+    [Arguments("a\u0001bc", null)]
+    public async Task NormalizePosting_Segment_AppliesTheIndexingFilters(string segment, string? expected)
     {
-        Assert.Equal(expected, TokenCleaning.NormalizePosting(segment));
+        await Assert.That(TokenCleaning.NormalizePosting(segment)).IsEqualTo(expected);
     }
 
-    [Theory]
-    [InlineData("foo")]
-    [InlineData("Foo")]
-    [InlineData("i3")]
-    [InlineData("ab")]
-    [InlineData("git")]
-    [InlineData("the")]
-    [InlineData("1337")]
-    [InlineData("30fps")]
-    [InlineData("café")]
-    public void SplitAndClean_SinglePart_AgreesWithNormalizePosting(string segment)
+    [Test]
+    [Arguments("foo")]
+    [Arguments("Foo")]
+    [Arguments("i3")]
+    [Arguments("ab")]
+    [Arguments("git")]
+    [Arguments("the")]
+    [Arguments("1337")]
+    [Arguments("30fps")]
+    [Arguments("café")]
+    public async Task SplitAndClean_SinglePart_AgreesWithNormalizePosting(string segment)
     {
         var expected = TokenCleaning.NormalizePosting(segment);
         var cleaned = Clean(segment);
 
-        if (expected is null) Assert.Empty(cleaned);
-        else Assert.Equal([expected], cleaned);
+        if (expected is null) await Assert.That(cleaned).IsEmpty();
+        else await Assert.That(cleaned).IsEquivalentTo([expected], CollectionOrdering.Matching);
     }
 
     private static string[] Clean(params string[] tokens) => [.. TokenCleaning.SplitAndClean(tokens)];

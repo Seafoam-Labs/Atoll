@@ -13,7 +13,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-using Xunit;
 
 namespace Atoll.Api.Tests.Extensions;
 
@@ -50,18 +49,18 @@ public class ServiceCollectionExtensionsTests
         }
     }
 
-    [Theory]
-    [InlineData("Off", false)]
-    [InlineData("Direct", false)]
-    [InlineData("Bulk", false)]
-    [InlineData("Off", true)]
-    [InlineData("Direct", true)]
-    [InlineData("Bulk", true)]
-    public void Host_SeedModeAndRefreshEnabled_RegistersExpectedWorkersAndSharedMirror(
+    [Test]
+    [Arguments("Off", false)]
+    [Arguments("Direct", false)]
+    [Arguments("Bulk", false)]
+    [Arguments("Off", true)]
+    [Arguments("Direct", true)]
+    [Arguments("Bulk", true)]
+    public async Task Host_SeedModeAndRefreshEnabled_RegistersExpectedWorkersAndSharedMirror(
         string seedMode,
         bool refreshEnabled)
     {
-        using var factory = new HostingProbeFactory(new Dictionary<string, string?>(StringComparer.Ordinal)
+        await using var factory = new HostingProbeFactory(new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             ["Atoll:Seed:Mode"] = seedMode,
             ["Atoll:Refresh:Enabled"] = refreshEnabled ? "true" : "false"
@@ -70,42 +69,42 @@ public class ServiceCollectionExtensionsTests
         _ = factory.Services;
 
         var hosted = factory.HostedServiceTypes;
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Contains(typeof(TelemetryHeartbeat), hosted);
-            Assert.Contains(typeof(PackageSecurityWorker), hosted);
-            Assert.Contains(typeof(PackageIndexWorker), hosted);
+            await Assert.That(hosted).Contains(typeof(TelemetryHeartbeat));
+            await Assert.That(hosted).Contains(typeof(PackageSecurityWorker));
+            await Assert.That(hosted).Contains(typeof(PackageIndexWorker));
 
             if (string.Equals(seedMode, "Off", StringComparison.Ordinal))
-                Assert.DoesNotContain(typeof(DirectSeedWorker), hosted);
+                await Assert.That(hosted).DoesNotContain(typeof(DirectSeedWorker));
             else
-                Assert.Contains(string.Equals(seedMode, "Bulk", StringComparison.Ordinal) ? typeof(PackageBulkSeedWorker) : typeof(DirectSeedWorker), hosted);
+                await Assert.That(hosted).Contains(string.Equals(seedMode, "Bulk", StringComparison.Ordinal) ? typeof(PackageBulkSeedWorker) : typeof(DirectSeedWorker));
 
             if (refreshEnabled)
-                Assert.Contains(typeof(PackageRefreshWorker), hosted);
+                await Assert.That(hosted).Contains(typeof(PackageRefreshWorker));
             else
-                Assert.DoesNotContain(typeof(PackageRefreshWorker), hosted);
-        });
+                await Assert.That(hosted).DoesNotContain(typeof(PackageRefreshWorker));
+        }
 
         var expectMirror = string.Equals(seedMode, "Bulk", StringComparison.Ordinal) || refreshEnabled;
-        Assert.Equal(expectMirror ? 1 : 0, factory.MirrorRegistrations);
+        await Assert.That(factory.MirrorRegistrations).IsEqualTo(expectMirror ? 1 : 0);
 
         var bulkEnabled = factory.Services.GetRequiredService<BulkSeedStatusStore>().GetSnapshot().Enabled;
         var directEnabled = factory.Services.GetRequiredService<DirectSeedStatusStore>().GetSnapshot().Enabled;
         var refreshSnapshotEnabled = factory.Services.GetRequiredService<RefreshStatusStore>().GetSnapshot().Enabled;
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(string.Equals(seedMode, "Bulk", StringComparison.Ordinal), bulkEnabled);
-            Assert.Equal(string.Equals(seedMode, "Direct", StringComparison.Ordinal), directEnabled);
-            Assert.Equal(refreshEnabled, refreshSnapshotEnabled);
-        });
+            await Assert.That(bulkEnabled).IsEqualTo(string.Equals(seedMode, "Bulk", StringComparison.Ordinal));
+            await Assert.That(directEnabled).IsEqualTo(string.Equals(seedMode, "Direct", StringComparison.Ordinal));
+            await Assert.That(refreshSnapshotEnabled).IsEqualTo(refreshEnabled);
+        }
 
         if (expectMirror)
-            Assert.NotNull(factory.Services.GetRequiredService<IAurMirror>());
+            await Assert.That(factory.Services.GetRequiredService<IAurMirror>()).IsNotNull();
     }
 
-    [Fact]
-    public void AddSyncServices_WithoutSeedOrRefreshSections_DefaultsToDirectWithoutMirror()
+    [Test]
+    public async Task AddSyncServices_WithoutSeedOrRefreshSections_DefaultsToDirectWithoutMirror()
     {
         var services = new ServiceCollection();
         var configuration = new ConfigurationBuilder().Build();
@@ -116,32 +115,32 @@ public class ServiceCollectionExtensionsTests
             .Where(d => d.ServiceType == typeof(IHostedService))
             .Select(d => d.ImplementationType)
             .ToList();
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Contains(typeof(DirectSeedWorker), hosted);
-            Assert.DoesNotContain(typeof(PackageBulkSeedWorker), hosted);
-            Assert.DoesNotContain(typeof(PackageRefreshWorker), hosted);
-            Assert.Equal(0, services.Count(d => d.ServiceType == typeof(IAurMirror)));
-        });
+            await Assert.That(hosted).Contains(typeof(DirectSeedWorker));
+            await Assert.That(hosted).DoesNotContain(typeof(PackageBulkSeedWorker));
+            await Assert.That(hosted).DoesNotContain(typeof(PackageRefreshWorker));
+            await Assert.That(services.Count(d => d.ServiceType == typeof(IAurMirror))).IsEqualTo(0);
+        }
 
-        using var provider = services.BuildServiceProvider();
-        Assert.Multiple(() =>
+        await using var provider = services.BuildServiceProvider();
+        using (Assert.Multiple())
         {
-            Assert.True(provider.GetRequiredService<DirectSeedStatusStore>().GetSnapshot().Enabled);
-            Assert.False(provider.GetRequiredService<BulkSeedStatusStore>().GetSnapshot().Enabled);
-            Assert.False(provider.GetRequiredService<RefreshStatusStore>().GetSnapshot().Enabled);
-        });
+            await Assert.That(provider.GetRequiredService<DirectSeedStatusStore>().GetSnapshot().Enabled).IsTrue();
+            await Assert.That(provider.GetRequiredService<BulkSeedStatusStore>().GetSnapshot().Enabled).IsFalse();
+            await Assert.That(provider.GetRequiredService<RefreshStatusStore>().GetSnapshot().Enabled).IsFalse();
+        }
     }
 
-    [Fact]
-    public void AddSecurityServices_WithoutSecuritySection_DefaultsToEnabled()
+    [Test]
+    public async Task AddSecurityServices_WithoutSecuritySection_DefaultsToEnabled()
     {
         var services = new ServiceCollection();
         var configuration = new ConfigurationBuilder().Build();
 
         services.AddSecurityServices(configuration);
 
-        using var provider = services.BuildServiceProvider();
-        Assert.True(provider.GetRequiredService<SecurityScanStatusStore>().GetSnapshot().Enabled);
+        await using var provider = services.BuildServiceProvider();
+        await Assert.That(provider.GetRequiredService<SecurityScanStatusStore>().GetSnapshot().Enabled).IsTrue();
     }
 }

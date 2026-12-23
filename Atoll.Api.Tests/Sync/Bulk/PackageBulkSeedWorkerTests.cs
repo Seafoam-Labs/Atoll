@@ -11,7 +11,6 @@ using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit;
 
 namespace Atoll.Api.Tests.Sync.Bulk;
 
@@ -80,7 +79,7 @@ public class PackageBulkSeedWorkerTests
             NullLogger<PackageBulkSeedWorker>.Instance);
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_NonSplitPackage_SeedsFromMirrorFiles()
     {
         var store = IndexWithPackages(Meta("shelly", "shelly"));
@@ -90,18 +89,18 @@ public class PackageBulkSeedWorkerTests
 
         var (seeded, skipped, _) = await worker.RunCycleAsync(10, TimeSpan.Zero, CancellationToken.None);
 
-        var shellySeeded = await repo.ExistsAsync("shelly", TestContext.Current.CancellationToken);
+        var shellySeeded = await repo.ExistsAsync("shelly", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(1, seeded);
-            Assert.Equal(0, skipped);
-            Assert.True(shellySeeded);
-            Assert.Single(mirror.FetchedBatches);
-        });
+            await Assert.That(seeded).IsEqualTo(1);
+            await Assert.That(skipped).IsEqualTo(0);
+            await Assert.That(shellySeeded).IsTrue();
+            await Assert.That(mirror.FetchedBatches).HasSingleItem();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_SplitPkgNamesSharingBase_FetchesPkgBaseOnceAndFansOut()
     {
         // libfoo + libfoo-devel share pkgbase "foo": one fetch, two seeds, identical files.
@@ -112,20 +111,20 @@ public class PackageBulkSeedWorkerTests
 
         var (seeded, _, _) = await worker.RunCycleAsync(10, TimeSpan.Zero, CancellationToken.None);
 
-        var libfooSeeded = await repo.ExistsAsync("libfoo", TestContext.Current.CancellationToken);
-        var libfooDevelSeeded = await repo.ExistsAsync("libfoo-devel", TestContext.Current.CancellationToken);
+        var libfooSeeded = await repo.ExistsAsync("libfoo", TestContext.Current!.Execution.CancellationToken);
+        var libfooDevelSeeded = await repo.ExistsAsync("libfoo-devel", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(2, seeded);
-            Assert.True(libfooSeeded);
-            Assert.True(libfooDevelSeeded);
+            await Assert.That(seeded).IsEqualTo(2);
+            await Assert.That(libfooSeeded).IsTrue();
+            await Assert.That(libfooDevelSeeded).IsTrue();
             // Only one pkgbase fetched despite two pkgnames.
-            Assert.Equal(1, mirror.FetchedBatches.Sum(b => b.Count));
-        });
+            await Assert.That(mirror.FetchedBatches.Sum(b => b.Count)).IsEqualTo(1);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_PkgBaseMissingFromMirror_SkipsAndRecordsInStatus()
     {
         var store = IndexWithPackages(Meta("shelly", "shelly"), Meta("ghost", "ghost"));
@@ -136,22 +135,22 @@ public class PackageBulkSeedWorkerTests
 
         var (seeded, skipped, _) = await worker.RunCycleAsync(10, TimeSpan.Zero, CancellationToken.None);
 
-        var shellySeeded = await repo.ExistsAsync("shelly", TestContext.Current.CancellationToken);
-        var ghostSeeded = await repo.ExistsAsync("ghost", TestContext.Current.CancellationToken);
+        var shellySeeded = await repo.ExistsAsync("shelly", TestContext.Current!.Execution.CancellationToken);
+        var ghostSeeded = await repo.ExistsAsync("ghost", TestContext.Current!.Execution.CancellationToken);
         var snapshot = status.GetSnapshot();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(1, seeded);
-            Assert.Equal(1, skipped);
-            Assert.True(shellySeeded);
-            Assert.False(ghostSeeded);
-            Assert.Equal(1, snapshot.RefsSkipped);
-            Assert.Equal(1, snapshot.PackagesSkipped);
-        });
+            await Assert.That(seeded).IsEqualTo(1);
+            await Assert.That(skipped).IsEqualTo(1);
+            await Assert.That(shellySeeded).IsTrue();
+            await Assert.That(ghostSeeded).IsFalse();
+            await Assert.That(snapshot.RefsSkipped).IsEqualTo(1);
+            await Assert.That(snapshot.PackagesSkipped).IsEqualTo(1);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_DocumentTooLargeExclusion_IsNotRefetched()
     {
         var store = IndexWithPackages(
@@ -161,23 +160,23 @@ public class PackageBulkSeedWorkerTests
         var repo = new InMemoryPackageRepository();
         var mirror = new FakeMirror { Branches = { "duckstation", "small-package" } };
         var exclusions = new InMemorySeedExclusionRepository();
-        await exclusions.RecordDocumentTooLargeAsync("duckstation", ["duckstation", "duckstation-gpl"], 21_957_167, TestContext.Current.CancellationToken);
+        await exclusions.RecordDocumentTooLargeAsync("duckstation", ["duckstation", "duckstation-gpl"], 21_957_167, TestContext.Current!.Execution.CancellationToken);
         var status = new BulkSeedStatusStore(true);
         var worker = CreateWorker(store, repo, mirror, status, exclusions);
 
         var (seeded, skipped, backedOff) = await worker.RunCycleAsync(10, TimeSpan.Zero, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(1, seeded);
-            Assert.Equal(0, skipped);
-            Assert.False(backedOff);
-            Assert.Equivalent(new[] { "small-package" }, mirror.FetchedBatches.SelectMany(x => x), strict: true);
-            Assert.Equal(2, status.GetSnapshot().PackagesExcluded);
-        });
+            await Assert.That(seeded).IsEqualTo(1);
+            await Assert.That(skipped).IsEqualTo(0);
+            await Assert.That(backedOff).IsFalse();
+            await Assert.That(mirror.FetchedBatches.SelectMany(x => x)).IsEquivalentTo(new[] { "small-package" });
+            await Assert.That(status.GetSnapshot().PackagesExcluded).IsEqualTo(2);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_FailedRefsAfterBisection_ReportsInStatus()
     {
         var store = IndexWithPackages(Meta("good", "good"), Meta("broken", "broken"));
@@ -192,15 +191,15 @@ public class PackageBulkSeedWorkerTests
 
         var (seeded, skipped, _) = await worker.RunCycleAsync(10, TimeSpan.Zero, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(1, seeded);
-            Assert.Equal(1, skipped);
-            Assert.Equal(1, status.GetSnapshot().RefsFailed);
-        });
+            await Assert.That(seeded).IsEqualTo(1);
+            await Assert.That(skipped).IsEqualTo(1);
+            await Assert.That(status.GetSnapshot().RefsFailed).IsEqualTo(1);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_AlreadySeededPackage_IsSkipped()
     {
         var store = IndexWithPackages(Meta("shelly", "shelly"), Meta("other", "other"));
@@ -216,15 +215,15 @@ public class PackageBulkSeedWorkerTests
 
         var (seeded, _, _) = await worker.RunCycleAsync(10, TimeSpan.Zero, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(1, seeded);
-            Assert.Equal(1, mirror.FetchedBatches.Sum(b => b.Count));
-            Assert.Equivalent(new[] { "other" }, mirror.FetchedBatches[0], strict: true);
-        });
+            await Assert.That(seeded).IsEqualTo(1);
+            await Assert.That(mirror.FetchedBatches.Sum(b => b.Count)).IsEqualTo(1);
+            await Assert.That(mirror.FetchedBatches[0]).IsEquivalentTo(new[] { "other" });
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_EmptyIndex_SeedsNothing()
     {
         var store = new PackageIndexStore(); // empty
@@ -234,29 +233,29 @@ public class PackageBulkSeedWorkerTests
 
         var (seeded, _, _) = await worker.RunCycleAsync(10, TimeSpan.Zero, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(0, seeded);
-            Assert.Empty(mirror.FetchedBatches);
-        });
+            await Assert.That(seeded).IsEqualTo(0);
+            await Assert.That(mirror.FetchedBatches).IsEmpty();
+        }
     }
 
-    [Fact]
-    public void GetSnapshot_DisabledStatusStore_ReportsZeros()
+    [Test]
+    public async Task GetSnapshot_DisabledStatusStore_ReportsZeros()
     {
         var store = new BulkSeedStatusStore(false);
 
         var snapshot = store.GetSnapshot();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.False(snapshot.Enabled);
-            Assert.Equal(0, snapshot.BatchesAttempted);
-            Assert.Equal(0, snapshot.PackagesSeeded);
-        });
+            await Assert.That(snapshot.Enabled).IsFalse();
+            await Assert.That(snapshot.BatchesAttempted).IsEqualTo(0);
+            await Assert.That(snapshot.PackagesSeeded).IsEqualTo(0);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_FortyPackagesInBatchesOfTen_SeedsAllAcrossFourBatches()
     {
         var metas = Enumerable.Range(0, 40)
@@ -273,20 +272,20 @@ public class PackageBulkSeedWorkerTests
         // Batch size 10 forces four fetch batches; default parallelism seeds them concurrently.
         var (seeded, skipped, backedOff) = await worker.RunCycleAsync(10, TimeSpan.Zero, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(40, seeded);
-            Assert.Equal(0, skipped);
-            Assert.False(backedOff);
-            Assert.Equal(4, mirror.FetchedBatches.Count);
-            Assert.Equal(40, status.GetSnapshot().PackagesSeeded);
-        });
+            await Assert.That(seeded).IsEqualTo(40);
+            await Assert.That(skipped).IsEqualTo(0);
+            await Assert.That(backedOff).IsFalse();
+            await Assert.That(mirror.FetchedBatches.Count).IsEqualTo(4);
+            await Assert.That(status.GetSnapshot().PackagesSeeded).IsEqualTo(40);
+        }
 
         foreach (var meta in metas)
-            Assert.True(await repo.ExistsAsync(meta.Name, TestContext.Current.CancellationToken), $"package {meta.Name} should be seeded");
+            await Assert.That(await repo.ExistsAsync(meta.Name, TestContext.Current!.Execution.CancellationToken)).IsTrue().Because($"package {meta.Name} should be seeded");
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_ReadFilesFailure_DoesNotKillCycle()
     {
         var store = IndexWithPackages(Meta("a", "a"), Meta("b", "b"));
@@ -296,16 +295,16 @@ public class PackageBulkSeedWorkerTests
 
         var (seeded, skipped, _) = await worker.RunCycleAsync(10, TimeSpan.Zero, CancellationToken.None);
 
-        var aSeeded = await repo.ExistsAsync("a", TestContext.Current.CancellationToken);
-        var bSeeded = await repo.ExistsAsync("b", TestContext.Current.CancellationToken);
+        var aSeeded = await repo.ExistsAsync("a", TestContext.Current!.Execution.CancellationToken);
+        var bSeeded = await repo.ExistsAsync("b", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(1, seeded); // "a" still seeds
-            Assert.True(aSeeded);
-            Assert.False(bSeeded);
-            Assert.Equal(1, skipped);
-        });
+            await Assert.That(seeded).IsEqualTo(1); // "a" still seeds
+            await Assert.That(aSeeded).IsTrue();
+            await Assert.That(bSeeded).IsFalse();
+            await Assert.That(skipped).IsEqualTo(1);
+        }
     }
 
     private class FakeMirror : IAurMirror

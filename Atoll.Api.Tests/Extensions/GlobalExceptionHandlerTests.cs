@@ -1,13 +1,12 @@
 using Atoll.Api.Services.Packages;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
-using Xunit;
 
 namespace Atoll.Api.Tests.Extensions;
 
 public class GlobalExceptionHandlerTests
 {
-    [Fact]
+    [Test]
     public async Task TryHandleAsync_PackageConflict_MapsTo409AndLogsAtDebug()
     {
         var logger = new CapturingLogger();
@@ -19,19 +18,19 @@ public class GlobalExceptionHandlerTests
             new PackageConflictException("shelly"),
             CancellationToken.None);
 
-        Assert.True(handled);
-        Assert.Equal(StatusCodes.Status409Conflict, context.Response.StatusCode);
+        await Assert.That(handled).IsTrue();
+        await Assert.That(context.Response.StatusCode).IsEqualTo(StatusCodes.Status409Conflict);
 
-        var entry = Assert.Single(logger.Entries);
-        Assert.Multiple(() =>
+        var entry = await Assert.That(logger.Entries).HasSingleItem();
+        using (Assert.Multiple())
         {
-            Assert.Equal(LogLevel.Debug, entry.Level);
-            Assert.Null(entry.Exception);
-            Assert.Contains("shelly", entry.Message, StringComparison.Ordinal);
-        });
+            await Assert.That(entry.Level).IsEqualTo(LogLevel.Debug);
+            await Assert.That(entry.Exception).IsNull();
+            await Assert.That(entry.Message).Contains("shelly");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task TryHandleAsync_UnexpectedException_MapsTo500AndLogsAtError()
     {
         var logger = new CapturingLogger();
@@ -41,15 +40,15 @@ public class GlobalExceptionHandlerTests
         var boom = new InvalidOperationException("boom");
         var handled = await handler.TryHandleAsync(context, boom, CancellationToken.None);
 
-        Assert.True(handled);
-        Assert.Equal(StatusCodes.Status500InternalServerError, context.Response.StatusCode);
+        await Assert.That(handled).IsTrue();
+        await Assert.That(context.Response.StatusCode).IsEqualTo(StatusCodes.Status500InternalServerError);
 
-        var entry = Assert.Single(logger.Entries);
-        Assert.Multiple(() =>
+        var entry = await Assert.That(logger.Entries).HasSingleItem();
+        using (Assert.Multiple())
         {
-            Assert.Equal(LogLevel.Error, entry.Level);
-            Assert.Same(boom, entry.Exception);
-        });
+            await Assert.That(entry.Level).IsEqualTo(LogLevel.Error);
+            await Assert.That(entry.Exception).IsSameReferenceAs(boom);
+        }
     }
 
     private sealed class CapturingLogger : ILogger<GlobalExceptionHandler>

@@ -2,37 +2,42 @@ using Atoll.Api.Services.Packages.Persistence;
 using Atoll.Api.Tests.Support;
 using MongoDB.Bson;
 using MongoDB.Driver;
-using Xunit;
 
 namespace Atoll.Api.Tests.Packages;
 
-[Trait("Category", "RequiresMongo")]
-public sealed class MongoSeedExclusionRepositoryTests : IAsyncLifetime
+[Property("Category", "RequiresMongo")]
+[ClassDataSource<MongoFixture>(Shared = SharedType.PerAssembly)]
+public sealed class MongoSeedExclusionRepositoryTests
 {
-    private readonly IMongoClient _client;
-    private readonly string _database;
-    private readonly MongoSeedExclusionRepository _repo;
+    private readonly MongoFixture _fixture;
+    private IMongoClient _client = null!;
+    private string _database = null!;
+    private MongoSeedExclusionRepository _repo = null!;
 
-    public MongoSeedExclusionRepositoryTests()
+    public MongoSeedExclusionRepositoryTests(MongoFixture fixture)
     {
-        Assert.SkipUnless(MongoFixture.IsAvailable, $"Mongo unavailable: {MongoFixture.UnavailableReason}");
+        _fixture = fixture;
+    }
 
-        _client = MongoRepositoryFactory.CreateClient();
+    [Before(Test)]
+    public void Initialize()
+    {
+        if (!_fixture.IsAvailable)
+            Skip.Test($"Mongo unavailable: {_fixture.UnavailableReason}");
+
+        _client = MongoRepositoryFactory.CreateClient(_fixture);
         _database = MongoRepositoryFactory.NewDatabaseName();
-        _repo = MongoRepositoryFactory.CreateSeedExclusionRepository(_client, _database);
+        _repo = MongoRepositoryFactory.CreateSeedExclusionRepository(_fixture, _client, _database);
     }
 
-    public ValueTask InitializeAsync()
+    [After(Test)]
+    public async Task CleanupAsync()
     {
-        return ValueTask.CompletedTask;
+        if (_client is not null)
+            await MongoRepositoryFactory.DropDatabaseAsync(_client, _database);
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await MongoRepositoryFactory.DropDatabaseAsync(_client, _database);
-    }
-
-    [Fact]
+    [Test]
     public async Task RecordDocumentTooLargeAsync_NewExclusion_WritesDatesAsBsonDates()
     {
         await _repo.RecordDocumentTooLargeAsync("huge-base", ["huge-base"], 17_000_000, CancellationToken.None);
@@ -42,15 +47,15 @@ public sealed class MongoSeedExclusionRepositoryTests : IAsyncLifetime
             .FirstAsync(CancellationToken.None);
         var listed = await _repo.ListDocumentTooLargePackageBasesAsync(CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(BsonType.DateTime, raw["firstSeenUtc"].BsonType);
-            Assert.Equal(BsonType.DateTime, raw["lastSeenUtc"].BsonType);
-            Assert.Contains("huge-base", listed);
-        });
+            await Assert.That(raw["firstSeenUtc"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(raw["lastSeenUtc"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(listed).Contains("huge-base");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetExclusion_LegacyEmbeddedDates_ReadTickPrecision()
     {
         var instant = new DateTimeOffset(2026, 11, 26, 21, 33, 20, 50, TimeSpan.Zero).AddTicks(8018);
@@ -72,11 +77,11 @@ public sealed class MongoSeedExclusionRepositoryTests : IAsyncLifetime
             .FirstAsync(CancellationToken.None);
         var listed = await _repo.ListDocumentTooLargePackageBasesAsync(CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(instant, stored.FirstSeenUtc);
-            Assert.Equal(instant, stored.LastSeenUtc);
-            Assert.Contains("huge-base", listed);
-        });
+            await Assert.That(stored.FirstSeenUtc).IsEqualTo(instant);
+            await Assert.That(stored.LastSeenUtc).IsEqualTo(instant);
+            await Assert.That(listed).Contains("huge-base");
+        }
     }
 }

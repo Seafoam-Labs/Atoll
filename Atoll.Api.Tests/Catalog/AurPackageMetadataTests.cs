@@ -1,35 +1,34 @@
 using Atoll.Api.Services.Catalog;
-using Xunit;
 
 namespace Atoll.Api.Tests.Catalog;
 
 public class AurPackageMetadataTests
 {
-    [Fact]
-    public void Equals_StructurallyIdenticalInstances_AreEqualAndShareAHashCode()
+    [Test]
+    public async Task Equals_StructurallyIdenticalInstances_AreEqualAndShareAHashCode()
     {
         var left = Sample();
         var right = Sample();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // The list instances differ, so equality has to come from their contents.
-            Assert.NotSame(left, right);
-            Assert.Equal(left, right);
-            Assert.Equal(left.GetHashCode(), right.GetHashCode());
-        });
+            await Assert.That(right).IsNotSameReferenceAs(left);
+            await Assert.That(right).IsEqualTo(left);
+            await Assert.That(right.GetHashCode()).IsEqualTo(left.GetHashCode());
+        }
     }
 
-    [Fact]
-    public void Equals_DifferingCollectionContent_BreaksEquality()
+    [Test]
+    public async Task Equals_DifferingCollectionContent_BreaksEquality()
     {
-        Assert.NotEqual(Sample(), Sample() with { Depends = ["other"] });
+        await Assert.That(Sample() with { Depends = ["other"] }).IsNotEqualTo(Sample());
     }
 
-    [Fact]
-    public void Equals_DifferingCollectionOrder_BreaksEquality()
+    [Test]
+    public async Task Equals_DifferingCollectionOrder_BreaksEquality()
     {
-        Assert.NotEqual(Sample(), Sample() with { Keywords = ["b", "a"] });
+        await Assert.That(Sample() with { Keywords = ["b", "a"] }).IsNotEqualTo(Sample());
     }
 
     private static AurPackageMetadata Sample()

@@ -1,7 +1,6 @@
 using Atoll.Api.Services.Packages;
 using Atoll.Api.Tests.Support;
 using MongoDB.Bson;
-using Xunit;
 using Atoll.Api.Services.Packages.Persistence;
 
 namespace Atoll.Api.Tests.Packages;
@@ -10,7 +9,7 @@ public class PackageDocumentSizeValidatorTests
 {
     private const long Limit = PackageDocumentSizeValidator.MongoMaxDocumentSizeBytes;
 
-    [Fact]
+    [Test]
     public void Validate_ConservativeEstimateBelowLimit_Accepts()
     {
         var revision = Revision(("PKGBUILD", 200, "pkgname=shelly\n"));
@@ -18,7 +17,7 @@ public class PackageDocumentSizeValidatorTests
         PackageDocumentSizeValidator.Validate("shelly", revision);
     }
 
-    [Fact]
+    [Test]
     public void Validate_EstimateExceedsLimitButExactBsonFits_Accepts()
     {
         // Declared sizes push the conservative estimate past 16 MiB while the actual
@@ -30,7 +29,7 @@ public class PackageDocumentSizeValidatorTests
         PackageDocumentSizeValidator.Validate("shelly", revision);
     }
 
-    [Fact]
+    [Test]
     public void Validate_AtExactEstimateBoundary_SkipsExactMeasurement()
     {
         // size + 1-byte name + 160 + 1024 == 16 MiB exactly: the estimate check is
@@ -41,24 +40,22 @@ public class PackageDocumentSizeValidatorTests
         PackageDocumentSizeValidator.Validate("shelly", revision);
     }
 
-    [Fact]
-    public void Validate_ExactBsonExceedsLimit_Rejects()
+    [Test]
+    public async Task Validate_ExactBsonExceedsLimit_Rejects()
     {
         var revision = Revision(("huge.txt", 16 * 1024 * 1024, new string('a', 16 * 1024 * 1024)));
 
-        var ex = Assert.Throws<PackageDocumentTooLargeException>(
+        var ex = Assert.ThrowsExactly<PackageDocumentTooLargeException>(
             () => PackageDocumentSizeValidator.Validate("big", revision));
 
         var exactSize = revision.ToBson().LongLength;
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("big", ex.PackageName);
-            Assert.Equal(exactSize, ex.SerializedSizeBytes);
-            Assert.Equal(Limit, ex.MaxDocumentSizeBytes);
-            Assert.Equal(
-                $"Package 'big' serializes to {exactSize} bytes, which exceeds MongoDB's {Limit}-byte document limit.",
-                ex.Message);
-        });
+            await Assert.That(ex.PackageName).IsEqualTo("big");
+            await Assert.That(ex.SerializedSizeBytes).IsEqualTo(exactSize);
+            await Assert.That(ex.MaxDocumentSizeBytes).IsEqualTo(Limit);
+            await Assert.That(ex.Message).IsEqualTo($"Package 'big' serializes to {exactSize} bytes, which exceeds MongoDB's {Limit}-byte document limit.");
+        }
     }
 
     private static PackageRevisionContentDocument Revision(params (string Name, long Size, string Content)[] files)

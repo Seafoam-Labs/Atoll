@@ -1,72 +1,71 @@
 using Atoll.Api.Services.Security.Scanning;
-using Xunit;
 
 namespace Atoll.Api.Tests.Security.Scanning;
 
 public class PackageBuildFileClassifierTests
 {
-    [Theory]
-    [InlineData("PKGBUILD", true)]
+    [Test]
+    [Arguments("PKGBUILD", true)]
     // case-insensitive match
-    [InlineData("pkgbuild", true)]
-    [InlineData("PKGBuild", true)]
+    [Arguments("pkgbuild", true)]
+    [Arguments("PKGBuild", true)]
     // basename match regardless of directory
-    [InlineData("dir/PKGBUILD", true)]
-    [InlineData("/tmp/build/PKGBUILD", true)]
+    [Arguments("dir/PKGBUILD", true)]
+    [Arguments("/tmp/build/PKGBUILD", true)]
     // basename must be exactly PKGBUILD
-    [InlineData("PKGBUILD.txt", false)]
-    [InlineData("foo.PKGBUILD", false)]
-    [InlineData("PKGBUILDS", false)]
-    [InlineData("SRCINFO", false)]
-    [InlineData("", false)]
-    public void IsPkgbuild_OnlyExactPkgbuildBasenameMatches(string path, bool expected)
+    [Arguments("PKGBUILD.txt", false)]
+    [Arguments("foo.PKGBUILD", false)]
+    [Arguments("PKGBUILDS", false)]
+    [Arguments("SRCINFO", false)]
+    [Arguments("", false)]
+    public async Task IsPkgbuild_OnlyExactPkgbuildBasenameMatches(string path, bool expected)
     {
-        Assert.Equal(expected, PackageBuildFileClassifier.IsPkgbuild(path));
+        await Assert.That(PackageBuildFileClassifier.IsPkgbuild(path)).IsEqualTo(expected);
     }
 
-    [Theory]
+    [Test]
     // PKGBUILD is always scannable
-    [InlineData("PKGBUILD", true)]
-    [InlineData("package.install", true)]
-    [InlineData("data.bin", false)]
-    [InlineData("README.md", false)]
+    [Arguments("PKGBUILD", true)]
+    [Arguments("package.install", true)]
+    [Arguments("data.bin", false)]
+    [Arguments("README.md", false)]
     // extension is .gz, not a script
-    [InlineData("source.tar.gz", false)]
-    [InlineData("archive.tar.bz2", false)]
-    public void IsScannable_FilenameAndExtension_FiltersNonScripts(string path, bool expected)
+    [Arguments("source.tar.gz", false)]
+    [Arguments("archive.tar.bz2", false)]
+    public async Task IsScannable_FilenameAndExtension_FiltersNonScripts(string path, bool expected)
     {
-        Assert.Equal(expected, PackageBuildFileClassifier.IsScannable(path));
+        await Assert.That(PackageBuildFileClassifier.IsScannable(path)).IsEqualTo(expected);
     }
 
-    [Theory]
-    [InlineData(".sh")]
-    [InlineData(".bash")]
-    [InlineData(".install")]
-    [InlineData(".hook")]
-    [InlineData(".py")]
-    [InlineData(".pl")]
-    [InlineData(".rb")]
-    [InlineData(".service")]
-    [InlineData(".csh")]
-    [InlineData(".zsh")]
-    public void IsScannable_KnownScriptExtensions_AllAccepted(string extension)
+    [Test]
+    [Arguments(".sh")]
+    [Arguments(".bash")]
+    [Arguments(".install")]
+    [Arguments(".hook")]
+    [Arguments(".py")]
+    [Arguments(".pl")]
+    [Arguments(".rb")]
+    [Arguments(".service")]
+    [Arguments(".csh")]
+    [Arguments(".zsh")]
+    public async Task IsScannable_KnownScriptExtensions_AllAccepted(string extension)
     {
-        Assert.True(PackageBuildFileClassifier.IsScannable($"script{extension}"));
+        await Assert.That(PackageBuildFileClassifier.IsScannable($"script{extension}")).IsTrue();
     }
 
-    [Theory]
+    [Test]
     // uppercase extension
-    [InlineData("script.SH")]
+    [Arguments("script.SH")]
     // uppercase + nested directory
-    [InlineData("scripts/build.PY")]
-    public void IsScannable_UppercaseExtensions_Accepted(string path)
+    [Arguments("scripts/build.PY")]
+    public async Task IsScannable_UppercaseExtensions_Accepted(string path)
     {
-        Assert.True(PackageBuildFileClassifier.IsScannable(path));
+        await Assert.That(PackageBuildFileClassifier.IsScannable(path)).IsTrue();
     }
 
-    [Fact]
-    public void IsScannable_FileWithoutExtension_ReturnsFalse()
+    [Test]
+    public async Task IsScannable_FileWithoutExtension_ReturnsFalse()
     {
-        Assert.False(PackageBuildFileClassifier.IsScannable("plainfile"));
+        await Assert.That(PackageBuildFileClassifier.IsScannable("plainfile")).IsFalse();
     }
 }

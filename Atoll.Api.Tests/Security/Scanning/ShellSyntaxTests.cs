@@ -1,267 +1,267 @@
 using Atoll.Api.Services.Security.Scanning;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Security.Scanning;
 
 public class ShellSyntaxTests
 {
-    [Theory]
-    [InlineData("curl example # comment", "curl example ")]
-    [InlineData("echo '# not a comment'", "echo '# not a comment'")]
-    [InlineData("echo \"# not a comment\"", "echo \"# not a comment\"")]
-    [InlineData("# whole line is a comment", "")]
-    [InlineData("echo 'done' # trailing", "echo 'done' ")]
-    [InlineData("no comment here", "no comment here")]
-    [InlineData("", "")]
-    public void StripComment_UnquotedHash_RemovesHashAndTrailingText(string line, string expected)
+    [Test]
+    [Arguments("curl example # comment", "curl example ")]
+    [Arguments("echo '# not a comment'", "echo '# not a comment'")]
+    [Arguments("echo \"# not a comment\"", "echo \"# not a comment\"")]
+    [Arguments("# whole line is a comment", "")]
+    [Arguments("echo 'done' # trailing", "echo 'done' ")]
+    [Arguments("no comment here", "no comment here")]
+    [Arguments("", "")]
+    public async Task StripComment_UnquotedHash_RemovesHashAndTrailingText(string line, string expected)
     {
-        Assert.Equal(expected, ShellSyntax.StripComment(line));
+        await Assert.That(ShellSyntax.StripComment(line)).IsEqualTo(expected);
     }
 
-    [Fact]
-    public void StripComment_HashInsideSingleQuotes_IsPreserved()
+    [Test]
+    public async Task StripComment_HashInsideSingleQuotes_IsPreserved()
     {
-        Assert.Equal("url='https://x/#fragment'", ShellSyntax.StripComment("url='https://x/#fragment'"));
+        await Assert.That(ShellSyntax.StripComment("url='https://x/#fragment'")).IsEqualTo("url='https://x/#fragment'");
     }
 
-    [Fact]
-    public void StripComment_HashAfterClosingSingleQuote_StartsComment()
+    [Test]
+    public async Task StripComment_HashAfterClosingSingleQuote_StartsComment()
     {
-        Assert.Equal("echo 'ok'", ShellSyntax.StripComment("echo 'ok'# comment"));
+        await Assert.That(ShellSyntax.StripComment("echo 'ok'# comment")).IsEqualTo("echo 'ok'");
     }
 
-    [Fact]
-    public void NormalizeForMatching_EmptySingleQuoteObfuscation_RejoinsTheWord()
+    [Test]
+    public async Task NormalizeForMatching_EmptySingleQuoteObfuscation_RejoinsTheWord()
     {
-        Assert.Equal("curl example", ShellSyntax.NormalizeForMatching("c''u''rl example").Text);
+        await Assert.That(ShellSyntax.NormalizeForMatching("c''u''rl example").Text).IsEqualTo("curl example");
     }
 
-    [Fact]
-    public void NormalizeForMatching_EmptyDoubleQuoteObfuscation_RejoinsTheWord()
+    [Test]
+    public async Task NormalizeForMatching_EmptyDoubleQuoteObfuscation_RejoinsTheWord()
     {
-        Assert.Equal("sudo whoami", ShellSyntax.NormalizeForMatching("s\"\"u\"\"do whoami").Text);
+        await Assert.That(ShellSyntax.NormalizeForMatching("s\"\"u\"\"do whoami").Text).IsEqualTo("sudo whoami");
     }
 
-    [Fact]
-    public void NormalizeForMatching_BackslashBeforeNonWhitespace_DropsTheBackslash()
+    [Test]
+    public async Task NormalizeForMatching_BackslashBeforeNonWhitespace_DropsTheBackslash()
     {
         // \$ outside quotes is just $ to the shell, so the de-obfuscator drops the backslash.
-        Assert.Equal("echo $HOME", ShellSyntax.NormalizeForMatching("echo \\$HOME").Text);
+        await Assert.That(ShellSyntax.NormalizeForMatching("echo \\$HOME").Text).IsEqualTo("echo $HOME");
     }
 
-    [Fact]
-    public void NormalizeForMatching_BackslashBeforeWhitespace_KeepsTheEscape()
+    [Test]
+    public async Task NormalizeForMatching_BackslashBeforeWhitespace_KeepsTheEscape()
     {
         // \<space> is a literal escaped space in shell - keep it intact so word boundaries survive.
-        Assert.Equal("echo\\ cat", ShellSyntax.NormalizeForMatching("echo\\ cat").Text);
+        await Assert.That(ShellSyntax.NormalizeForMatching("echo\\ cat").Text).IsEqualTo("echo\\ cat");
     }
 
-    [Fact]
-    public void NormalizeForMatching_DoubleBackslash_IsPreserved()
+    [Test]
+    public async Task NormalizeForMatching_DoubleBackslash_IsPreserved()
     {
-        Assert.Equal("echo \\\\", ShellSyntax.NormalizeForMatching("echo \\\\").Text);
+        await Assert.That(ShellSyntax.NormalizeForMatching("echo \\\\").Text).IsEqualTo("echo \\\\");
     }
 
-    [Fact]
-    public void NormalizeForMatching_QuoteAndEscapeObfuscation_RejoinsTheWord()
+    [Test]
+    public async Task NormalizeForMatching_QuoteAndEscapeObfuscation_RejoinsTheWord()
     {
-        Assert.Equal("curl example", ShellSyntax.NormalizeForMatching("c''u\\rl example").Text);
+        await Assert.That(ShellSyntax.NormalizeForMatching("c''u\\rl example").Text).IsEqualTo("curl example");
     }
 
-    [Fact]
-    public void NormalizeForMatching_IntraWordSingleQuotes_AreStripped()
+    [Test]
+    public async Task NormalizeForMatching_IntraWordSingleQuotes_AreStripped()
     {
         // The shell removes quotes between word characters via quote removal: c'u'rl is curl.
-        Assert.Equal("curl example", ShellSyntax.NormalizeForMatching("c'u'rl example").Text);
+        await Assert.That(ShellSyntax.NormalizeForMatching("c'u'rl example").Text).IsEqualTo("curl example");
     }
 
-    [Fact]
-    public void NormalizeForMatching_IntraWordDoubleQuotes_AreStripped()
+    [Test]
+    public async Task NormalizeForMatching_IntraWordDoubleQuotes_AreStripped()
     {
-        Assert.Equal("sudo whoami", ShellSyntax.NormalizeForMatching("s\"u\"do whoami").Text);
+        await Assert.That(ShellSyntax.NormalizeForMatching("s\"u\"do whoami").Text).IsEqualTo("sudo whoami");
     }
 
-    [Fact]
-    public void NormalizeForMatching_QuotesAtWordEdges_AreKept()
+    [Test]
+    public async Task NormalizeForMatching_QuotesAtWordEdges_AreKept()
     {
         // Edge quotes make the whole word a quoted string (display/argument text), so they
         // must survive normalization: 'npm' is not an invocation of npm.
-        Assert.Equal("echo 'npm' install", ShellSyntax.NormalizeForMatching("echo 'npm' install").Text);
-        Assert.Equal("echo \"curl\" x", ShellSyntax.NormalizeForMatching("echo \"curl\" x").Text);
+        await Assert.That(ShellSyntax.NormalizeForMatching("echo 'npm' install").Text).IsEqualTo("echo 'npm' install");
+        await Assert.That(ShellSyntax.NormalizeForMatching("echo \"curl\" x").Text).IsEqualTo("echo \"curl\" x");
     }
 
-    [Fact]
-    public void NormalizeForMatching_QuoteBetweenWordAndNonWordCharacter_IsKept()
+    [Test]
+    public async Task NormalizeForMatching_QuoteBetweenWordAndNonWordCharacter_IsKept()
     {
-        Assert.Equal("echo done'!'", ShellSyntax.NormalizeForMatching("echo done'!'").Text);
+        await Assert.That(ShellSyntax.NormalizeForMatching("echo done'!'").Text).IsEqualTo("echo done'!'");
     }
 
-    [Fact]
-    public void NormalizeForMatching_IntraWordAndAdjacentPairQuotes_AreStripped()
+    [Test]
+    public async Task NormalizeForMatching_IntraWordAndAdjacentPairQuotes_AreStripped()
     {
-        Assert.Equal("curl example", ShellSyntax.NormalizeForMatching("cu'r''l example").Text);
+        await Assert.That(ShellSyntax.NormalizeForMatching("cu'r''l example").Text).IsEqualTo("curl example");
     }
 
-    [Fact]
-    public void NormalizeForMatching_IntraWordQuoteStripping_KeepsSourceIndices()
+    [Test]
+    public async Task NormalizeForMatching_IntraWordQuoteStripping_KeepsSourceIndices()
     {
         var (text, sourceIndices) = ShellSyntax.NormalizeForMatching("c'u'rl");
 
-        Assert.Equal("curl", text);
-        Assert.Equal([0, 2, 4, 5], sourceIndices);
+        await Assert.That(text).IsEqualTo("curl");
+        await Assert.That(sourceIndices).IsEquivalentTo([0, 2, 4, 5], CollectionOrdering.Matching);
     }
 
-    [Theory]
+    [Test]
     // intra-word quotes split the tool name
-    [InlineData("c'u'rl", true)]
+    [Arguments("c'u'rl", true)]
     // edge quotes make it a quoted string
-    [InlineData("'curl'", false)]
+    [Arguments("'curl'", false)]
     // quoted argument is display text
-    [InlineData("echo 'npm'", false)]
+    [Arguments("echo 'npm'", false)]
     // adjacent-pair obfuscation still works
-    [InlineData("c''u''rl", true)]
-    public void MatchesUnquotedTool_AfterNormalization_DetectsOnlyIntraWordObfuscation(string text, bool expected)
+    [Arguments("c''u''rl", true)]
+    public async Task MatchesUnquotedTool_AfterNormalization_DetectsOnlyIntraWordObfuscation(string text, bool expected)
     {
         var normalized = ShellSyntax.NormalizeForMatching(text).Text;
 
-        Assert.Equal(expected, ShellSyntax.MatchesUnquotedTool(normalized, "curl") ||
-                    ShellSyntax.MatchesUnquotedTool(normalized, "npm"));
+        await Assert.That(ShellSyntax.MatchesUnquotedTool(normalized, "curl") ||
+                    ShellSyntax.MatchesUnquotedTool(normalized, "npm")).IsEqualTo(expected);
     }
 
-    [Fact]
-    public void NormalizeForMatching_SurvivingCharacters_MapBackToOriginalIndices()
+    [Test]
+    public async Task NormalizeForMatching_SurvivingCharacters_MapBackToOriginalIndices()
     {
         // c''u''rl -> curl; each normalized character keeps its original position.
         var (text, sourceIndices) = ShellSyntax.NormalizeForMatching("c''u''rl");
 
-        Assert.Equal("curl", text);
-        Assert.Equal([0, 3, 6, 7], sourceIndices);
+        await Assert.That(text).IsEqualTo("curl");
+        await Assert.That(sourceIndices).IsEquivalentTo([0, 3, 6, 7], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void NormalizeForMatching_DroppedEscape_SkipsItsSourceIndex()
+    [Test]
+    public async Task NormalizeForMatching_DroppedEscape_SkipsItsSourceIndex()
     {
         var (text, sourceIndices) = ShellSyntax.NormalizeForMatching("\\$(x)");
 
-        Assert.Equal("$(x)", text);
-        Assert.Equal([1, 2, 3, 4], sourceIndices);
+        await Assert.That(text).IsEqualTo("$(x)");
+        await Assert.That(sourceIndices).IsEquivalentTo([1, 2, 3, 4], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void MatchesUnquotedTool_DisplayTextIgnored_CommandSubstitutionDetected()
+    [Test]
+    public async Task MatchesUnquotedTool_DisplayTextIgnored_CommandSubstitutionDetected()
     {
-        Assert.False(ShellSyntax.MatchesUnquotedTool("echo 'sudo whoami'", "sudo"));
-        Assert.True(ShellSyntax.MatchesUnquotedTool("echo \"$(sudo whoami)\"", "sudo"));
+        await Assert.That(ShellSyntax.MatchesUnquotedTool("echo 'sudo whoami'", "sudo")).IsFalse();
+        await Assert.That(ShellSyntax.MatchesUnquotedTool("echo \"$(sudo whoami)\"", "sudo")).IsTrue();
     }
 
-    [Theory]
-    [InlineData("sudo whoami", true)]
-    [InlineData("sudo", true)]
-    [InlineData("echo sudo", true)]
+    [Test]
+    [Arguments("sudo whoami", true)]
+    [Arguments("sudo", true)]
+    [Arguments("echo sudo", true)]
     // tool followed by non-whitespace boundary is not matched
-    [InlineData("sudo; ls", false)]
-    public void MatchesUnquotedTool_ToolPositioning_RequiresWordBoundary(string text, bool expected)
+    [Arguments("sudo; ls", false)]
+    public async Task MatchesUnquotedTool_ToolPositioning_RequiresWordBoundary(string text, bool expected)
     {
-        Assert.Equal(expected, ShellSyntax.MatchesUnquotedTool(text, "sudo"));
+        await Assert.That(ShellSyntax.MatchesUnquotedTool(text, "sudo")).IsEqualTo(expected);
     }
 
-    [Theory]
+    [Test]
     // inside double quotes - display text
-    [InlineData("echo \"sudo is great\"", false)]
+    [Arguments("echo \"sudo is great\"", false)]
     // inside single quotes - display text
-    [InlineData("echo 'sudo'", false)]
+    [Arguments("echo 'sudo'", false)]
     // inside command substitution in double quotes - executed
-    [InlineData("echo \"$(sudo whoami)\"", true)]
+    [Arguments("echo \"$(sudo whoami)\"", true)]
     // bare command substitution - executed
-    [InlineData("$(sudo whoami)", true)]
-    public void MatchesUnquotedTool_DisplayVersusExecution_Distinguishes(string text, bool expected)
+    [Arguments("$(sudo whoami)", true)]
+    public async Task MatchesUnquotedTool_DisplayVersusExecution_Distinguishes(string text, bool expected)
     {
-        Assert.Equal(expected, ShellSyntax.MatchesUnquotedTool(text, "sudo"));
+        await Assert.That(ShellSyntax.MatchesUnquotedTool(text, "sudo")).IsEqualTo(expected);
     }
 
-    [Theory]
-    [InlineData("pseudo", false)]
-    [InlineData("mysudo", false)]
-    [InlineData("sudopy", false)]
+    [Test]
+    [Arguments("pseudo", false)]
+    [Arguments("mysudo", false)]
+    [Arguments("sudopy", false)]
     // substring matches must not be flagged
-    [InlineData("echo pseudo sudoku", false)]
-    public void MatchesUnquotedTool_SubstringOccurrences_AreRejected(string text, bool expected)
+    [Arguments("echo pseudo sudoku", false)]
+    public async Task MatchesUnquotedTool_SubstringOccurrences_AreRejected(string text, bool expected)
     {
-        Assert.Equal(expected, ShellSyntax.MatchesUnquotedTool(text, "sudo"));
+        await Assert.That(ShellSyntax.MatchesUnquotedTool(text, "sudo")).IsEqualTo(expected);
     }
 
-    [Fact]
-    public void MatchesUnquotedTool_OneUnquotedOccurrence_ReturnsTrue()
+    [Test]
+    public async Task MatchesUnquotedTool_OneUnquotedOccurrence_ReturnsTrue()
     {
         // First occurrence is display text inside quotes; second is a real invocation.
-        Assert.True(ShellSyntax.MatchesUnquotedTool("echo 'sudo'; sudo whoami", "sudo"));
+        await Assert.That(ShellSyntax.MatchesUnquotedTool("echo 'sudo'; sudo whoami", "sudo")).IsTrue();
     }
 
-    [Fact]
-    public void MatchesUnquotedTool_ToolAbsent_ReturnsFalse()
+    [Test]
+    public async Task MatchesUnquotedTool_ToolAbsent_ReturnsFalse()
     {
-        Assert.False(ShellSyntax.MatchesUnquotedTool("echo hello", "sudo"));
+        await Assert.That(ShellSyntax.MatchesUnquotedTool("echo hello", "sudo")).IsFalse();
     }
 
-    [Fact]
-    public void ComputeQuotePositions_SingleQuotedCharacters_ClassifiedAsSingleQuoted()
+    [Test]
+    public async Task ComputeQuotePositions_SingleQuotedCharacters_ClassifiedAsSingleQuoted()
     {
         var positions = ShellSyntax.ComputeQuotePositions("a='x' b");
 
-        Assert.Equal(ShellSyntax.QuoteRegion.Normal, positions[0].Region);
-        Assert.Equal(ShellSyntax.QuoteRegion.SingleQuoted, positions[3].Region);
-        Assert.Equal(ShellSyntax.QuoteRegion.Normal, positions[6].Region);
+        await Assert.That(positions[0].Region).IsEqualTo(ShellSyntax.QuoteRegion.Normal);
+        await Assert.That(positions[3].Region).IsEqualTo(ShellSyntax.QuoteRegion.SingleQuoted);
+        await Assert.That(positions[6].Region).IsEqualTo(ShellSyntax.QuoteRegion.Normal);
     }
 
-    [Fact]
-    public void ComputeQuotePositions_DoubleQuotedCharacters_ClassifiedAsDoubleQuoted()
+    [Test]
+    public async Task ComputeQuotePositions_DoubleQuotedCharacters_ClassifiedAsDoubleQuoted()
     {
         var positions = ShellSyntax.ComputeQuotePositions("echo \"a b\" x");
 
-        Assert.Equal(ShellSyntax.QuoteRegion.DoubleQuoted, positions[6].Region);
-        Assert.Equal(ShellSyntax.QuoteRegion.Normal, positions[11].Region);
+        await Assert.That(positions[6].Region).IsEqualTo(ShellSyntax.QuoteRegion.DoubleQuoted);
+        await Assert.That(positions[11].Region).IsEqualTo(ShellSyntax.QuoteRegion.Normal);
     }
 
-    [Fact]
-    public void ComputeQuotePositions_CommandSubstitutionCharacters_ClassifiedAsCommandSubstitution()
+    [Test]
+    public async Task ComputeQuotePositions_CommandSubstitutionCharacters_ClassifiedAsCommandSubstitution()
     {
         var positions = ShellSyntax.ComputeQuotePositions("$(cmd) x");
 
-        Assert.Equal(ShellSyntax.QuoteRegion.Normal, positions[0].Region);
-        Assert.Equal(ShellSyntax.QuoteRegion.CommandSubstitution, positions[2].Region);
-        Assert.Equal(ShellSyntax.QuoteRegion.Normal, positions[7].Region);
+        await Assert.That(positions[0].Region).IsEqualTo(ShellSyntax.QuoteRegion.Normal);
+        await Assert.That(positions[2].Region).IsEqualTo(ShellSyntax.QuoteRegion.CommandSubstitution);
+        await Assert.That(positions[7].Region).IsEqualTo(ShellSyntax.QuoteRegion.Normal);
     }
 
-    [Fact]
-    public void ComputeQuotePositions_CommandSubstitutionInsideDoubleQuotes_IsNotQuotedContent()
+    [Test]
+    public async Task ComputeQuotePositions_CommandSubstitutionInsideDoubleQuotes_IsNotQuotedContent()
     {
         // "$(x)" executes: the substitution body must not be classified as quoted text.
         var positions = ShellSyntax.ComputeQuotePositions("\"$(x)\"");
 
-        Assert.Equal(ShellSyntax.QuoteRegion.DoubleQuoted, positions[1].Region);
-        Assert.Equal(ShellSyntax.QuoteRegion.CommandSubstitution, positions[3].Region);
+        await Assert.That(positions[1].Region).IsEqualTo(ShellSyntax.QuoteRegion.DoubleQuoted);
+        await Assert.That(positions[3].Region).IsEqualTo(ShellSyntax.QuoteRegion.CommandSubstitution);
     }
 
-    [Fact]
-    public void ComputeQuotePositions_BackslashEscapedCharacters_AreMarkedEscaped()
+    [Test]
+    public async Task ComputeQuotePositions_BackslashEscapedCharacters_AreMarkedEscaped()
     {
         var positions = ShellSyntax.ComputeQuotePositions("\\$(x)");
 
-        Assert.True(positions[1].Escaped, "the escaped '$'");
-        Assert.False(positions[2].Escaped);
+        await Assert.That(positions[1].Escaped).IsTrue().Because("the escaped '$'");
+        await Assert.That(positions[2].Escaped).IsFalse();
     }
 
-    [Fact]
-    public void ComputeQuotePositions_BackslashInsideSingleQuotes_IsNotAnEscape()
+    [Test]
+    public async Task ComputeQuotePositions_BackslashInsideSingleQuotes_IsNotAnEscape()
     {
         var positions = ShellSyntax.ComputeQuotePositions("'\\$'");
 
-        Assert.False(positions[2].Escaped);
-        Assert.Equal(ShellSyntax.QuoteRegion.SingleQuoted, positions[2].Region);
+        await Assert.That(positions[2].Escaped).IsFalse();
+        await Assert.That(positions[2].Region).IsEqualTo(ShellSyntax.QuoteRegion.SingleQuoted);
     }
 
-    [Fact]
-    public void IsEntirelyInQuotes_EscapeStrippedMatchInsideQuotes_ReturnsTrue()
+    [Test]
+    public async Task IsEntirelyInQuotes_EscapeStrippedMatchInsideQuotes_ReturnsTrue()
     {
         // The normalized $( only exists because the load-bearing backslash was dropped;
         // it sits inside double quotes of the original line.
@@ -270,22 +270,22 @@ public class ShellSyntaxTests
         var (normalized, sourceIndices) = ShellSyntax.NormalizeForMatching(original);
         var matchIndex = normalized.IndexOf("$(", StringComparison.Ordinal);
 
-        Assert.True(ShellSyntax.IsEntirelyInQuotes(positions, sourceIndices, matchIndex, 2));
+        await Assert.That(ShellSyntax.IsEntirelyInQuotes(positions, sourceIndices, matchIndex, 2)).IsTrue();
     }
 
-    [Fact]
-    public void IsEntirelyInQuotes_UnquotedMatch_ReturnsFalse()
+    [Test]
+    public async Task IsEntirelyInQuotes_UnquotedMatch_ReturnsFalse()
     {
         const string original = "s''u''d''o rm";
         var positions = ShellSyntax.ComputeQuotePositions(original);
         var (normalized, sourceIndices) = ShellSyntax.NormalizeForMatching(original);
 
-        Assert.StartsWith("sudo", normalized, StringComparison.Ordinal);
-        Assert.False(ShellSyntax.IsEntirelyInQuotes(positions, sourceIndices, 0, 4));
+        await Assert.That(normalized).StartsWith("sudo");
+        await Assert.That(ShellSyntax.IsEntirelyInQuotes(positions, sourceIndices, 0, 4)).IsFalse();
     }
 
-    [Fact]
-    public void IsEntirelyInQuotes_CommandSubstitutionBodyUnderDoubleQuotes_ReturnsFalse()
+    [Test]
+    public async Task IsEntirelyInQuotes_CommandSubstitutionBodyUnderDoubleQuotes_ReturnsFalse()
     {
         // Code inside $(...) executes even under double quotes, so it is not "quoted text".
         const string original = "echo \"$(c\\url x)\"";
@@ -293,24 +293,24 @@ public class ShellSyntaxTests
         var (normalized, sourceIndices) = ShellSyntax.NormalizeForMatching(original);
         var matchIndex = normalized.IndexOf("curl", StringComparison.Ordinal);
 
-        Assert.False(ShellSyntax.IsEntirelyInQuotes(positions, sourceIndices, matchIndex, 4));
+        await Assert.That(ShellSyntax.IsEntirelyInQuotes(positions, sourceIndices, matchIndex, 4)).IsFalse();
     }
 
-    [Fact]
-    public void FindUnquotedTool_Invocation_ReturnsIndex()
+    [Test]
+    public async Task FindUnquotedTool_Invocation_ReturnsIndex()
     {
-        Assert.Equal(8, ShellSyntax.FindUnquotedTool("echo x; sudo whoami", "sudo"));
+        await Assert.That(ShellSyntax.FindUnquotedTool("echo x; sudo whoami", "sudo")).IsEqualTo(8);
     }
 
-    [Fact]
-    public void FindUnquotedTool_QuotedDisplayText_ReturnsMinusOne()
+    [Test]
+    public async Task FindUnquotedTool_QuotedDisplayText_ReturnsMinusOne()
     {
-        Assert.Equal(-1, ShellSyntax.FindUnquotedTool("echo 'sudo whoami'", "sudo"));
+        await Assert.That(ShellSyntax.FindUnquotedTool("echo 'sudo whoami'", "sudo")).IsEqualTo(-1);
     }
 
-    [Fact]
-    public void FindUnquotedTool_ToolAbsent_ReturnsMinusOne()
+    [Test]
+    public async Task FindUnquotedTool_ToolAbsent_ReturnsMinusOne()
     {
-        Assert.Equal(-1, ShellSyntax.FindUnquotedTool("echo hello", "sudo"));
+        await Assert.That(ShellSyntax.FindUnquotedTool("echo hello", "sudo")).IsEqualTo(-1);
     }
 }

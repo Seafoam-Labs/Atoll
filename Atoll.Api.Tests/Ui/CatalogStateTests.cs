@@ -1,138 +1,145 @@
 using Atoll.Api.Services.Ui;
-using Xunit;
 
 namespace Atoll.Api.Tests.Ui;
 
 public sealed class CatalogStateTests
 {
-    [Theory]
-    [InlineData(null, null, null, CatalogSearchMode.Relevance, CatalogSort.NameAsc)]
-    [InlineData("", "name", null, CatalogSearchMode.Name, CatalogSort.NameAsc)]
-    [InlineData("x", null, null, CatalogSearchMode.Relevance, CatalogSort.Relevance)]
-    [InlineData("x", "name", null, CatalogSearchMode.Name, CatalogSort.NameAsc)]
-    [InlineData("x", null, "votes-desc", CatalogSearchMode.Relevance, CatalogSort.VotesDesc)]
-    [InlineData("x", "relevance", "relevance", CatalogSearchMode.Relevance, CatalogSort.Relevance)]
-    [InlineData("x", "words", "relevance", CatalogSearchMode.Words, CatalogSort.NameAsc)]
-    [InlineData("", "relevance", null, CatalogSearchMode.Relevance, CatalogSort.NameAsc)]
-    [InlineData("  ", null, null, CatalogSearchMode.Relevance, CatalogSort.NameAsc)]
-    public void FromQuery_MissingModeAndSort_ResolvesDefaults(
+    [Test]
+    [Arguments(null, null, null, CatalogSearchMode.Relevance, CatalogSort.NameAsc)]
+    [Arguments("", "name", null, CatalogSearchMode.Name, CatalogSort.NameAsc)]
+    [Arguments("x", null, null, CatalogSearchMode.Relevance, CatalogSort.Relevance)]
+    [Arguments("x", "name", null, CatalogSearchMode.Name, CatalogSort.NameAsc)]
+    [Arguments("x", null, "votes-desc", CatalogSearchMode.Relevance, CatalogSort.VotesDesc)]
+    [Arguments("x", "relevance", "relevance", CatalogSearchMode.Relevance, CatalogSort.Relevance)]
+    [Arguments("x", "words", "relevance", CatalogSearchMode.Words, CatalogSort.NameAsc)]
+    [Arguments("", "relevance", null, CatalogSearchMode.Relevance, CatalogSort.NameAsc)]
+    [Arguments("  ", null, null, CatalogSearchMode.Relevance, CatalogSort.NameAsc)]
+    public async Task FromQuery_MissingModeAndSort_ResolvesDefaults(
         string? q, string? mode, string? sort, CatalogSearchMode expectedMode, CatalogSort expectedSort)
     {
         var state = CatalogState.FromQuery(q, null, mode, null, null, sort);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(expectedMode, state.Mode);
-            Assert.Equal(expectedSort, state.Sort);
-        });
+            await Assert.That(state.Mode).IsEqualTo(expectedMode);
+            await Assert.That(state.Sort).IsEqualTo(expectedSort);
+        }
     }
 
-    [Fact]
-    public void ToQueryParameters_DefaultState_SerializesNoParameters()
+    [Test]
+    public async Task ToQueryParameters_DefaultState_SerializesNoParameters()
     {
         var state = CatalogState.FromQuery(null, null, null, null, null, null);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(CatalogState.Default, state);
-            Assert.All(state.ToQueryParameters().Values, Assert.Null);
-        });
+            await Assert.That(state).IsEqualTo(CatalogState.Default);
+            await Assert.That(state.ToQueryParameters().Values).All(v => v == null);
+        }
     }
 
-    [Fact]
-    public void ToQueryParameters_RankedQuery_OmitsModeAndSort()
+    [Test]
+    public async Task ToQueryParameters_RankedQuery_OmitsModeAndSort()
     {
         var parameters = CatalogState.FromQuery("x", null, null, null, null, null).ToQueryParameters();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("x", Assert.IsType<string>(parameters["q"]));
-            Assert.Null(parameters["mode"]);
-            Assert.Null(parameters["sort"]);
-        });
+            var q = await Assert.That(parameters["q"]).IsTypeOf<string>();
+            await Assert.That(q).IsEqualTo("x");
+            await Assert.That(parameters["mode"]).IsNull();
+            await Assert.That(parameters["sort"]).IsNull();
+        }
     }
 
-    [Fact]
-    public void ToQueryParameters_LegacyModeWithQuery_SerializesMode()
+    [Test]
+    public async Task ToQueryParameters_LegacyModeWithQuery_SerializesMode()
     {
         var state = CatalogState.FromQuery("x", null, "name", null, null, null);
         var parameters = state.ToQueryParameters();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(CatalogSearchMode.Name, state.Mode);
-            Assert.Equal("name", Assert.IsType<string>(parameters["mode"]));
-            Assert.Null(parameters["sort"]);
-        });
+            await Assert.That(state.Mode).IsEqualTo(CatalogSearchMode.Name);
+            var mode = await Assert.That(parameters["mode"]).IsTypeOf<string>();
+            await Assert.That(mode).IsEqualTo("name");
+            await Assert.That(parameters["sort"]).IsNull();
+        }
     }
 
-    [Fact]
-    public void ToQueryParameters_NameSortWithQuery_SerializesSort()
+    [Test]
+    public async Task ToQueryParameters_NameSortWithQuery_SerializesSort()
     {
         var state = CatalogState.FromQuery("x", null, null, null, null, "name-asc");
         var parameters = state.ToQueryParameters();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(CatalogSearchMode.Relevance, state.Mode);
-            Assert.Null(parameters["mode"]);
-            Assert.Equal("name-asc", Assert.IsType<string>(parameters["sort"]));
-        });
+            await Assert.That(state.Mode).IsEqualTo(CatalogSearchMode.Relevance);
+            await Assert.That(parameters["mode"]).IsNull();
+            var sort = await Assert.That(parameters["sort"]).IsTypeOf<string>();
+            await Assert.That(sort).IsEqualTo("name-asc");
+        }
     }
 
-    [Fact]
-    public void ToQueryParameters_BlankQueryWithRelevanceMode_SerializesBare()
+    [Test]
+    public async Task ToQueryParameters_BlankQueryWithRelevanceMode_SerializesBare()
     {
         var state = CatalogState.FromQuery("", null, "relevance", null, null, null);
         var parameters = state.ToQueryParameters();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(CatalogSearchMode.Relevance, state.Mode);
-            Assert.Equal(CatalogSort.NameAsc, state.Sort);
-            Assert.All(parameters.Values, Assert.Null);
-        });
+            await Assert.That(state.Mode).IsEqualTo(CatalogSearchMode.Relevance);
+            await Assert.That(state.Sort).IsEqualTo(CatalogSort.NameAsc);
+            await Assert.That(parameters.Values).All(v => v == null);
+        }
     }
 
-    [Fact]
-    public void FromQuery_RelevanceSortWithoutRankedQuery_NormalizesToNameOrder()
+    [Test]
+    public async Task FromQuery_RelevanceSortWithoutRankedQuery_NormalizesToNameOrder()
     {
         var legacyMode = CatalogState.FromQuery("x", null, "words", null, null, "relevance");
         var blankQuery = CatalogState.FromQuery("", null, "relevance", null, null, "relevance");
         var ranked = CatalogState.FromQuery("x", null, null, null, null, "relevance");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(CatalogSort.NameAsc, legacyMode.Sort);
-            Assert.Null(legacyMode.ToQueryParameters()["sort"]);
-            Assert.Equal(CatalogSort.NameAsc, blankQuery.Sort);
-            Assert.Null(blankQuery.ToQueryParameters()["sort"]);
-            Assert.Equal(CatalogSort.Relevance, ranked.Sort);
-            Assert.Null(ranked.ToQueryParameters()["sort"]);
-        });
+            await Assert.That(legacyMode.Sort).IsEqualTo(CatalogSort.NameAsc);
+            await Assert.That(legacyMode.ToQueryParameters()["sort"]).IsNull();
+            await Assert.That(blankQuery.Sort).IsEqualTo(CatalogSort.NameAsc);
+            await Assert.That(blankQuery.ToQueryParameters()["sort"]).IsNull();
+            await Assert.That(ranked.Sort).IsEqualTo(CatalogSort.Relevance);
+            await Assert.That(ranked.ToQueryParameters()["sort"]).IsNull();
+        }
     }
 
-    [Fact]
-    public void ToQueryParameters_FiltersAndPage_RoundTripEachParameter()
+    [Test]
+    public async Task ToQueryParameters_FiltersAndPage_RoundTripEachParameter()
     {
         var parameters = CatalogState.FromQuery("x", 3, "words", "seeded", "flagged", null).ToQueryParameters();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("x", Assert.IsType<string>(parameters["q"]));
-            Assert.Equal(3, Assert.IsType<int>(parameters["page"]));
-            Assert.Equal("words", Assert.IsType<string>(parameters["mode"]));
-            Assert.Equal("seeded", Assert.IsType<string>(parameters["seeded"]));
-            Assert.Equal("flagged", Assert.IsType<string>(parameters["security"]));
-            Assert.Null(parameters["sort"]);
-        });
+            var q = await Assert.That(parameters["q"]).IsTypeOf<string>();
+            await Assert.That(q).IsEqualTo("x");
+            var page = await Assert.That(parameters["page"]).IsTypeOf<int>();
+            await Assert.That(page).IsEqualTo(3);
+            var mode = await Assert.That(parameters["mode"]).IsTypeOf<string>();
+            await Assert.That(mode).IsEqualTo("words");
+            var seeded = await Assert.That(parameters["seeded"]).IsTypeOf<string>();
+            await Assert.That(seeded).IsEqualTo("seeded");
+            var security = await Assert.That(parameters["security"]).IsTypeOf<string>();
+            await Assert.That(security).IsEqualTo("flagged");
+            await Assert.That(parameters["sort"]).IsNull();
+        }
     }
 
-    [Fact]
-    public void FromQuery_PageZero_ClampsToOneAndDropsPageFromUrl()
+    [Test]
+    public async Task FromQuery_PageZero_ClampsToOneAndDropsPageFromUrl()
     {
         var parameters = CatalogState.FromQuery("x", 0, null, null, null, null).ToQueryParameters();
 
-        Assert.Null(parameters["page"]);
+        await Assert.That(parameters["page"]).IsNull();
     }
 }
