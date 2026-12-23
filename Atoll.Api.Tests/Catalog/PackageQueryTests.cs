@@ -1,144 +1,145 @@
 using Atoll.Api.Services.Catalog;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Catalog;
 
 public class PackageQueryTests
 {
-    [Theory]
-    [InlineData("Name", By.Name)]
-    [InlineData("Provides", By.Provides)]
-    [InlineData("Words", By.Words)]
-    [InlineData("name", By.Name)]
-    [InlineData("PROVIDES", By.Provides)]
-    [InlineData("words", By.Words)]
-    public void ByQuery_ValidValue_ParsesSuccessfully(string input, By expected)
+    [Test]
+    [Arguments("Name", By.Name)]
+    [Arguments("Provides", By.Provides)]
+    [Arguments("Words", By.Words)]
+    [Arguments("name", By.Name)]
+    [Arguments("PROVIDES", By.Provides)]
+    [Arguments("words", By.Words)]
+    public async Task ByQuery_ValidValue_ParsesSuccessfully(string input, By expected)
     {
         var parsed = ByQuery.TryParse(input, out var result);
 
-        Assert.True(parsed);
-        Assert.Equal(expected, result.By);
+        await Assert.That(parsed).IsTrue();
+        await Assert.That(result.By).IsEqualTo(expected);
     }
 
-    [Fact]
-    public void ByQuery_InvalidValue_ReturnsFalse()
+    [Test]
+    public async Task ByQuery_InvalidValue_ReturnsFalse()
     {
         var parsed = ByQuery.TryParse("Invalid", out var result);
 
-        Assert.False(parsed);
-        Assert.Equal(default, result.By);
+        await Assert.That(parsed).IsFalse();
+        await Assert.That(result.By).IsEqualTo(default);
     }
 
-    [Fact]
-    public void ByQuery_NullSource_ReturnsFalse()
+    [Test]
+    public async Task ByQuery_NullSource_ReturnsFalse()
     {
         var parsed = ByQuery.TryParse(null, out var result);
 
-        Assert.False(parsed);
-        Assert.Equal(default, result.By);
+        await Assert.That(parsed).IsFalse();
+        await Assert.That(result.By).IsEqualTo(default);
     }
 
-    [Fact]
-    public void ByQuery_EmptyStringSource_ReturnsFalse()
+    [Test]
+    public async Task ByQuery_EmptyStringSource_ReturnsFalse()
     {
         var parsed = ByQuery.TryParse(string.Empty, out var result);
 
-        Assert.False(parsed);
-        Assert.Equal(default, result.By);
+        await Assert.That(parsed).IsFalse();
+        await Assert.That(result.By).IsEqualTo(default);
     }
 
-    [Fact]
-    public void ByQuery_WhitespaceSource_ReturnsFalse()
+    [Test]
+    public async Task ByQuery_WhitespaceSource_ReturnsFalse()
     {
         var parsed = ByQuery.TryParse("   ", out var result);
 
-        Assert.False(parsed);
-        Assert.Equal(default, result.By);
+        await Assert.That(parsed).IsFalse();
+        await Assert.That(result.By).IsEqualTo(default);
     }
 
     // The binder comma-joins repeated ?by= values and Enum.TryParse ORs comma-separated names:
     // Name is 0, so "name,words" collapses to Words and "provides,words" is an undefined pair.
-    [Theory]
-    [InlineData("name,words", By.Words)]
-    [InlineData("provides,words", (By)3)]
-    public void ByQuery_CommaJoinedValues_ParseAsFlagCombinations(string input, By expected)
+    [Test]
+    [Arguments("name,words", By.Words)]
+    [Arguments("provides,words", (By)3)]
+    public async Task ByQuery_CommaJoinedValues_ParseAsFlagCombinations(string input, By expected)
     {
         var parsed = ByQuery.TryParse(input, out var result);
 
-        Assert.True(parsed);
-        Assert.Equal(expected, result.By);
+        await Assert.That(parsed).IsTrue();
+        await Assert.That(result.By).IsEqualTo(expected);
     }
 
-    [Fact]
-    public void By_Relevance_IsExplicitlyFourLeavingThreeUndefined()
+    [Test]
+    public async Task By_Relevance_IsExplicitlyFourLeavingThreeUndefined()
     {
-        Assert.Equal(4, (int)By.Relevance);
-        Assert.False(Enum.IsDefined(typeof(By), 3));
+        await Assert.That((int)By.Relevance).IsEqualTo(4);
+        await Assert.That(Enum.IsDefined(typeof(By), 3)).IsFalse();
     }
 
-    [Theory]
-    [InlineData("Relevance")]
-    [InlineData("relevance")]
-    [InlineData("RELEVANCE")]
-    public void ByQuery_RelevanceInAnyCasing_ParsesAsRelevance(string input)
+    [Test]
+    [Arguments("Relevance")]
+    [Arguments("relevance")]
+    [Arguments("RELEVANCE")]
+    public async Task ByQuery_RelevanceInAnyCasing_ParsesAsRelevance(string input)
     {
         var parsed = ByQuery.TryParse(input, out var result);
 
-        Assert.True(parsed);
-        Assert.Equal(By.Relevance, result.By);
+        await Assert.That(parsed).IsTrue();
+        await Assert.That(result.By).IsEqualTo(By.Relevance);
     }
 
-    [Fact]
-    public void SearchQuery_CommaSeparatedNames_SplitByComma()
+    [Test]
+    public async Task SearchQuery_CommaSeparatedNames_SplitByComma()
     {
         var parsed = SearchQuery.TryParse("shelly,portable,portable", out var result);
 
-        Assert.True(parsed);
-        Assert.Equal(3, result.Query.Length);
-        Assert.Equal("shelly", result.Query[0]);
-        Assert.Equal("portable", result.Query[1]);
-        Assert.Equal("portable", result.Query[2]);
+        await Assert.That(parsed).IsTrue();
+        await Assert.That(result.Query.Length).IsEqualTo(3);
+        await Assert.That(result.Query[0]).IsEqualTo("shelly");
+        await Assert.That(result.Query[1]).IsEqualTo("portable");
+        await Assert.That(result.Query[2]).IsEqualTo("portable");
     }
 
-    [Fact]
-    public void SearchQuery_SourceWithCommas_RawSurvivesTheSplit()
+    [Test]
+    public async Task SearchQuery_SourceWithCommas_RawSurvivesTheSplit()
     {
         var parsed = SearchQuery.TryParse("vim editor,gui", out var result);
 
-        Assert.True(parsed);
-        Assert.Multiple(() =>
+        await Assert.That(parsed).IsTrue();
+        using (Assert.Multiple())
         {
-            Assert.Equal("vim editor,gui", result.Raw);
-            Assert.Equal(["vim editor", "gui"], result.Query, StringComparer.Ordinal);
-        });
+            await Assert.That(result.Raw).IsEqualTo("vim editor,gui");
+            await Assert.That(result.Query).IsEquivalentTo(["vim editor", "gui"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        }
     }
 
-    [Fact]
-    public void SearchQuery_Spaces_AreNotSeparators()
+    [Test]
+    public async Task SearchQuery_Spaces_AreNotSeparators()
     {
         var parsed = SearchQuery.TryParse("vim editor", out var result);
 
-        Assert.True(parsed);
-        Assert.Equal("vim editor", Assert.Single(result.Query));
+        await Assert.That(parsed).IsTrue();
+        var onlyTerm = await Assert.That(result.Query).HasSingleItem();
+        await Assert.That(onlyTerm).IsEqualTo("vim editor");
     }
 
-    [Fact]
-    public void SearchQuery_PaddedAndEmptySegments_TrimmedAndDropped()
+    [Test]
+    public async Task SearchQuery_PaddedAndEmptySegments_TrimmedAndDropped()
     {
         var parsed = SearchQuery.TryParse(" shelly , ,portable,, ", out var result);
 
-        Assert.True(parsed);
-        Assert.Equal(["shelly", "portable"], result.Query, StringComparer.Ordinal);
+        await Assert.That(parsed).IsTrue();
+        await Assert.That(result.Query).IsEquivalentTo(["shelly", "portable"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void SearchQuery_EmptyOrWhitespaceSource_ProducesNoParts(string source)
+    [Test]
+    [Arguments("")]
+    [Arguments("   ")]
+    public async Task SearchQuery_EmptyOrWhitespaceSource_ProducesNoParts(string source)
     {
         var parsed = SearchQuery.TryParse(source, out var result);
 
-        Assert.True(parsed);
-        Assert.Empty(result.Query);
+        await Assert.That(parsed).IsTrue();
+        await Assert.That(result.Query).IsEmpty();
     }
 }

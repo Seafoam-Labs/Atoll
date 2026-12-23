@@ -2,7 +2,7 @@ using Atoll.Api.Services.Packages.Persistence;
 using Atoll.Api.Services.Security;
 using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Security;
 
@@ -55,21 +55,21 @@ public class PackageSecurityStatusServiceTests
                 {
                     ["PKGBUILD"] = PackageFileFactory.FromText("pkgname=test\n", size: 12)
                 }
-            }, TestContext.Current.CancellationToken);
+            }, TestContext.Current!.Execution.CancellationToken);
     }
 
     private async Task QueueAsync(string package, string revision, bool isHead)
     {
-        await _security.MarkPendingAsync(package, revision, isHead, _policyVersion, TestContext.Current.CancellationToken);
+        await _security.MarkPendingAsync(package, revision, isHead, _policyVersion, TestContext.Current!.Execution.CancellationToken);
     }
 
-    [Fact]
+    [Test]
     public async Task GetHistoryAsync_UnknownPackage_ReturnsNull()
     {
-        Assert.Null(await _service.GetHistoryAsync("missing", TestContext.Current.CancellationToken));
+        await Assert.That(await _service.GetHistoryAsync("missing", TestContext.Current!.Execution.CancellationToken)).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task GetHistoryAsync_ScannedRevisions_ListsHeadFirstThenNewestScan()
     {
         await SeedAsync("pkg", "rev-1", "rev-1", "rev-2", "rev-3");
@@ -83,41 +83,40 @@ public class PackageSecurityStatusServiceTests
         await _security.CompleteScanAsync("pkg", SecurityStatus.Flagged,
             new SecurityFinding("dangerous-command", FindingSeverity.High, "rm -rf", "rm -rf /", "PKGBUILD"));
 
-        var history = await _service.GetHistoryAsync("pkg", TestContext.Current.CancellationToken);
+        var history = await _service.GetHistoryAsync("pkg", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(history);
+        await Assert.That(history).IsNotNull();
         var tail = history.Revisions.Skip(1).Select(r => r.ScannedAt!.Value).ToArray();
 
-        Assert.Equivalent(new[] { "rev-1", "rev-2", "rev-3" },
-            history.Revisions.Select(r => r.RevisionId), strict: true);
-        Assert.Multiple(() =>
+        await Assert.That(history.Revisions.Select(r => r.RevisionId)).IsEquivalentTo(new[] { "rev-1", "rev-2", "rev-3" });
+        using (Assert.Multiple())
         {
-            Assert.Equal("rev-1", history.HeadRevisionId);
-            Assert.Equal("rev-1", history.Revisions[0].RevisionId);
-            Assert.True(history.Revisions[0].IsHead);
-            Assert.Equal("Verified", history.Revisions[0].Status);
-            Assert.Equal(0, history.Revisions[0].FindingCount);
-            Assert.Equal("rev-3", history.Revisions[1].RevisionId);
-            Assert.Equal(1, history.Revisions[1].FindingCount);
-            Assert.Equal(tail.OrderDescending(), tail);
-        });
+            await Assert.That(history.HeadRevisionId).IsEqualTo("rev-1");
+            await Assert.That(history.Revisions[0].RevisionId).IsEqualTo("rev-1");
+            await Assert.That(history.Revisions[0].IsHead).IsTrue();
+            await Assert.That(history.Revisions[0].Status).IsEqualTo("Verified");
+            await Assert.That(history.Revisions[0].FindingCount).IsEqualTo(0);
+            await Assert.That(history.Revisions[1].RevisionId).IsEqualTo("rev-3");
+            await Assert.That(history.Revisions[1].FindingCount).IsEqualTo(1);
+            await Assert.That(tail).IsEquivalentTo(tail.OrderDescending(), CollectionOrdering.Matching);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetRevisionAsync_UnknownPackage_ReturnsNull()
     {
-        Assert.Null(await _service.GetRevisionAsync("missing", "rev-1", TestContext.Current.CancellationToken));
+        await Assert.That(await _service.GetRevisionAsync("missing", "rev-1", TestContext.Current!.Execution.CancellationToken)).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task GetRevisionAsync_UnknownRevision_ReturnsNull()
     {
         await SeedAsync("pkg", "rev-1", "rev-1");
 
-        Assert.Null(await _service.GetRevisionAsync("pkg", "rev-99", TestContext.Current.CancellationToken));
+        await Assert.That(await _service.GetRevisionAsync("pkg", "rev-99", TestContext.Current!.Execution.CancellationToken)).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task GetHistoryAsync_StrayScanRow_IsExcluded()
     {
         await SeedAsync("pkg", "rev-1", "rev-1", "rev-2");
@@ -126,89 +125,89 @@ public class PackageSecurityStatusServiceTests
         // Orphan shape: a scan row whose revision is absent from the retained history.
         await QueueAsync("pkg", "rev-99", false);
 
-        var history = await _service.GetHistoryAsync("pkg", TestContext.Current.CancellationToken);
+        var history = await _service.GetHistoryAsync("pkg", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(["rev-1", "rev-2"], history!.Revisions.Select(r => r.RevisionId), StringComparer.Ordinal);
+        await Assert.That(history!.Revisions.Select(r => r.RevisionId)).IsEquivalentTo(["rev-1", "rev-2"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
     }
 
-    [Fact]
+    [Test]
     public async Task GetRevisionAsync_StrayScanRow_ReturnsNull()
     {
         await SeedAsync("pkg", "rev-1", "rev-1");
         await QueueAsync("pkg", "rev-99", false);
 
-        Assert.Null(await _service.GetRevisionAsync("pkg", "rev-99", TestContext.Current.CancellationToken));
+        await Assert.That(await _service.GetRevisionAsync("pkg", "rev-99", TestContext.Current!.Execution.CancellationToken)).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task GetRevisionAsync_UnscannedRevision_ReportsPending()
     {
         await SeedAsync("pkg", "rev-1", "rev-1", "rev-2");
 
-        var head = await _service.GetRevisionAsync("pkg", "rev-1", TestContext.Current.CancellationToken);
-        var older = await _service.GetRevisionAsync("pkg", "rev-2", TestContext.Current.CancellationToken);
+        var head = await _service.GetRevisionAsync("pkg", "rev-1", TestContext.Current!.Execution.CancellationToken);
+        var older = await _service.GetRevisionAsync("pkg", "rev-2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.NotNull(head);
-            Assert.NotNull(older);
-            Assert.Equal("Pending", head.Status);
-            Assert.True(head.IsHead);
-            Assert.Null(head.ScannedAt);
-            Assert.Equal(0, head.FindingCount);
-            Assert.False(older.IsHead);
-        });
+            await Assert.That(head).IsNotNull();
+            await Assert.That(older).IsNotNull();
+            await Assert.That(head.Status).IsEqualTo("Pending");
+            await Assert.That(head.IsHead).IsTrue();
+            await Assert.That(head.ScannedAt).IsNull();
+            await Assert.That(head.FindingCount).IsEqualTo(0);
+            await Assert.That(older.IsHead).IsFalse();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task QueueRescanAsync_UnknownPackage_ReturnsNull()
     {
-        Assert.Null(await _service.QueueRescanAsync("missing", ct: TestContext.Current.CancellationToken));
+        await Assert.That(await _service.QueueRescanAsync("missing", ct: TestContext.Current!.Execution.CancellationToken)).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task QueueRescanAsync_UnknownRevision_ReturnsNull()
     {
         await SeedAsync("pkg", "rev-1", "rev-1");
 
-        Assert.Null(await _service.QueueRescanAsync("pkg", "rev-99", TestContext.Current.CancellationToken));
-        Assert.Null(await _security.GetHeadAsync("pkg", TestContext.Current.CancellationToken));
+        await Assert.That(await _service.QueueRescanAsync("pkg", "rev-99", TestContext.Current!.Execution.CancellationToken)).IsNull();
+        await Assert.That(await _security.GetHeadAsync("pkg", TestContext.Current!.Execution.CancellationToken)).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task QueueRescanAsync_NoRevisionGiven_QueuesHeadRevision()
     {
         await SeedAsync("pkg", "rev-1", "rev-1", "rev-2");
 
-        var queued = await _service.QueueRescanAsync("pkg", ct: TestContext.Current.CancellationToken);
-        var scan = await _security.GetAsync("pkg", "rev-1", TestContext.Current.CancellationToken);
+        var queued = await _service.QueueRescanAsync("pkg", ct: TestContext.Current!.Execution.CancellationToken);
+        var scan = await _security.GetAsync("pkg", "rev-1", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("rev-1", queued);
-            Assert.NotNull(scan);
-            Assert.Equal(SecurityStatus.Pending, scan.Status);
-            Assert.True(scan.IsHead);
-            Assert.Equal(_policyVersion, scan.RequiredPolicyVersion);
-        });
+            await Assert.That(queued).IsEqualTo("rev-1");
+            await Assert.That(scan).IsNotNull();
+            await Assert.That(scan.Status).IsEqualTo(SecurityStatus.Pending);
+            await Assert.That(scan.IsHead).IsTrue();
+            await Assert.That(scan.RequiredPolicyVersion).IsEqualTo(_policyVersion);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task QueueRescanAsync_VerifiedRevision_RequeuesAsPendingKeepingHeadFlag()
     {
         await SeedAsync("pkg", "rev-1", "rev-1", "rev-2");
         await QueueAsync("pkg", "rev-2", false);
         await _security.CompleteScanAsync("pkg", SecurityStatus.Verified);
-        Assert.Equal(SecurityStatus.Verified, (await _security.GetAsync("pkg", "rev-2", TestContext.Current.CancellationToken))!.Status);
+        await Assert.That((await _security.GetAsync("pkg", "rev-2", TestContext.Current!.Execution.CancellationToken))!.Status).IsEqualTo(SecurityStatus.Verified);
 
-        var queued = await _service.QueueRescanAsync("pkg", "rev-2", TestContext.Current.CancellationToken);
-        var scan = await _security.GetAsync("pkg", "rev-2", TestContext.Current.CancellationToken);
+        var queued = await _service.QueueRescanAsync("pkg", "rev-2", TestContext.Current!.Execution.CancellationToken);
+        var scan = await _security.GetAsync("pkg", "rev-2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("rev-2", queued);
-            Assert.Equal(SecurityStatus.Pending, scan!.Status);
-            Assert.False(scan.IsHead, "a non-head revision keeps its head flag");
-        });
+            await Assert.That(queued).IsEqualTo("rev-2");
+            await Assert.That(scan!.Status).IsEqualTo(SecurityStatus.Pending);
+            await Assert.That(scan.IsHead).IsFalse().Because("a non-head revision keeps its head flag");
+        }
     }
 }

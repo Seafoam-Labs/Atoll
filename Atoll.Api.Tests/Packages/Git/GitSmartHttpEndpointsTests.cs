@@ -6,11 +6,10 @@ using Atoll.Api.Services.Packages;
 using Atoll.Api.Services.Git;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Atoll.Api.Tests.Packages.Git;
 
-[Trait("Category", "RequiresGit")]
+[Property("Category", "RequiresGit")]
 public sealed class GitSmartHttpEndpointsTests : IDisposable
 {
     private static readonly IReadOnlyDictionary<string, byte[]> SampleFiles =
@@ -20,20 +19,16 @@ public sealed class GitSmartHttpEndpointsTests : IDisposable
             [".SRCINFO"] = "pkgname = shelly\n"
         }.AsByteFiles();
 
-    private readonly HttpClient _client;
+    private HttpClient _client = null!;
+    private GitTestFactory _factory = null!;
+    private PackageService _packages = null!;
 
-    private readonly GitTestFactory _factory;
-    private readonly PackageService _packages;
-
-    private static bool GitIsAvailable()
+    [Before(Test)]
+    public async Task InitializeAsync()
     {
-        var (exitCode, _) = GitClient.TryExecuteAsync(["--version"], CancellationToken.None).Result;
-        return exitCode == 0;
-    }
+        if (!await GitTestAvailability.IsAvailableAsync())
+            Skip.Test("git binary is required for these tests");
 
-    public GitSmartHttpEndpointsTests()
-    {
-        Assert.SkipUnless(GitIsAvailable(), "git binary is required for these tests");
         _factory = new GitTestFactory();
         _client = _factory.CreateClient();
         _packages = (PackageService)_factory.Services.GetRequiredService<IPackageService>();
@@ -41,94 +36,92 @@ public sealed class GitSmartHttpEndpointsTests : IDisposable
 
     public void Dispose()
     {
-        _client.Dispose();
-        _factory.Dispose();
+        _client?.Dispose();
+        _factory?.Dispose();
     }
 
-    [Fact]
+    [Test]
     public async Task InfoRefs_UnknownPackage_Returns404()
     {
-        var response = await _client.GetAsync("/packages/missing.git/info/refs?service=git-upload-pack", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        var response = await _client.GetAsync("/packages/missing.git/info/refs?service=git-upload-pack", TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
     }
 
-    [Fact]
+    [Test]
     public async Task InfoRefs_NonUploadPackService_Returns403()
     {
         await _packages.SeedFilesAsync("shelly", SampleFiles);
 
-        var response = await _client.GetAsync("/packages/shelly.git/info/refs?service=git-receive-pack", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/packages/shelly.git/info/refs?service=git-receive-pack", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
     }
 
-    [Fact]
+    [Test]
     public async Task InfoRefs_UploadPackService_ReturnsAdvertisementWithExpectedHeaders()
     {
         await _packages.SeedFilesAsync("shelly", SampleFiles);
 
-        var response = await _client.GetAsync("/packages/shelly.git/info/refs?service=git-upload-pack", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/packages/shelly.git/info/refs?service=git-upload-pack", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("application/x-git-upload-pack-advertisement",
-            response.Content.Headers.ContentType?.MediaType);
-        Assert.True(response.Headers.CacheControl?.NoCache,
-            "Cache-Control: no-cache expected");
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo("application/x-git-upload-pack-advertisement");
+        await Assert.That(response.Headers.CacheControl?.NoCache).IsTrue().Because("Cache-Control: no-cache expected");
 
-        var body = await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsByteArrayAsync(TestContext.Current!.Execution.CancellationToken);
         var text = Encoding.ASCII.GetString(body);
-        Assert.StartsWith("001e# service=git-upload-pack\n", text, StringComparison.Ordinal);
-        Assert.Contains("refs/heads/main", text, StringComparison.Ordinal);
+        await Assert.That(text).StartsWith("001e# service=git-upload-pack\n");
+        await Assert.That(text).Contains("refs/heads/main");
     }
 
-    [Fact]
+    [Test]
     public async Task RootInfoRefs_SplitPackageBase_ResolvesToSeededPackage()
     {
         await _packages.SeedFilesAsync("shelly-bin", SampleFiles);
 
-        var response = await _client.GetAsync("/shelly.git/info/refs?service=git-upload-pack", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/shelly.git/info/refs?service=git-upload-pack", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = Encoding.ASCII.GetString(await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
-        Assert.Contains("refs/heads/main", body, StringComparison.Ordinal);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        var body = Encoding.ASCII.GetString(await response.Content.ReadAsByteArrayAsync(TestContext.Current!.Execution.CancellationToken));
+        await Assert.That(body).Contains("refs/heads/main");
     }
 
-    [Fact]
+    [Test]
     public async Task UploadPack_UnknownPackage_Returns404()
     {
         using var content = new ByteArrayContent([]);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/x-git-upload-pack-request");
 
-        var response = await _client.PostAsync("/packages/missing.git/git-upload-pack", content, TestContext.Current.CancellationToken);
+        var response = await _client.PostAsync("/packages/missing.git/git-upload-pack", content, TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
     }
 
-    [Fact]
+    [Test]
     public async Task UploadPack_StatelessRequest_ReturnsResultContentType()
     {
         await _packages.SeedFilesAsync("shelly", SampleFiles);
 
-        var adv = await _client.GetAsync("/packages/shelly.git/info/refs?service=git-upload-pack", TestContext.Current.CancellationToken);
-        var advBody = Encoding.ASCII.GetString(await adv.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
+        var adv = await _client.GetAsync("/packages/shelly.git/info/refs?service=git-upload-pack", TestContext.Current!.Execution.CancellationToken);
+        var advBody = Encoding.ASCII.GetString(await adv.Content.ReadAsByteArrayAsync(TestContext.Current!.Execution.CancellationToken));
         var sha = ExtractHeadSha(advBody);
-        Assert.NotNull(sha);
+        await Assert.That(sha).IsNotNull();
 
         var requestBody = EncodePacketLine($"want {sha}\n") + "0000" + EncodePacketLine("done\n");
         using var content = new ByteArrayContent(Encoding.ASCII.GetBytes(requestBody));
         content.Headers.ContentType = new MediaTypeHeaderValue("application/x-git-upload-pack-request");
 
-        var response = await _client.PostAsync("/packages/shelly.git/git-upload-pack", content, TestContext.Current.CancellationToken);
+        var response = await _client.PostAsync("/packages/shelly.git/git-upload-pack", content, TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("application/x-git-upload-pack-result", response.Content.Headers.ContentType?.MediaType);
-        Assert.True(response.Headers.CacheControl?.NoCache);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo("application/x-git-upload-pack-result");
+        await Assert.That(response.Headers.CacheControl?.NoCache).IsTrue();
 
-        var body = await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
-        Assert.True(body.Length > 0);
+        var body = await response.Content.ReadAsByteArrayAsync(TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(body.Length > 0).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task UploadPack_UnknownWant_ReturnsProtocolErrPacket()
     {
         await _packages.SeedFilesAsync("shelly", SampleFiles);
@@ -138,13 +131,13 @@ public sealed class GitSmartHttpEndpointsTests : IDisposable
         using var content = new ByteArrayContent(Encoding.ASCII.GetBytes(requestBody));
         content.Headers.ContentType = new MediaTypeHeaderValue("application/x-git-upload-pack-request");
 
-        var response = await _client.PostAsync("/packages/shelly.git/git-upload-pack", content, TestContext.Current.CancellationToken);
+        var response = await _client.PostAsync("/packages/shelly.git/git-upload-pack", content, TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("application/x-git-upload-pack-result", response.Content.Headers.ContentType?.MediaType);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo("application/x-git-upload-pack-result");
 
-        var body = Encoding.ASCII.GetString(await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(EncodePacketLine($"ERR upload-pack: not our ref {bogus}"), body);
+        var body = Encoding.ASCII.GetString(await response.Content.ReadAsByteArrayAsync(TestContext.Current!.Execution.CancellationToken));
+        await Assert.That(body).IsEqualTo(EncodePacketLine($"ERR upload-pack: not our ref {bogus}"));
     }
 
     private static string EncodePacketLine(string line)

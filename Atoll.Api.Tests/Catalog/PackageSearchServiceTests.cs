@@ -2,39 +2,41 @@ using Atoll.Api.Services.Catalog;
 using Atoll.Api.Services.Catalog.Indexing;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Options;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Catalog;
 
 public class PackageSearchServiceTests
 {
-    [Fact]
-    public void FindByProvidesAndWords_SampleIndex_MatchesExpectedPackages()
+    [Test]
+    public async Task FindByProvidesAndWords_SampleIndex_MatchesExpectedPackages()
     {
         var query = CreateService();
 
         var byProvides = query.FindByProvides(new HashSet<string>(["shelly"], StringComparer.Ordinal));
         var byWords = query.FindByWords(new HashSet<string>(["handheld", "portable"], StringComparer.Ordinal));
 
-        Assert.Equal("shelly-bin", Assert.Single(byProvides).Name);
+        var provideHit = await Assert.That(byProvides).HasSingleItem();
+        await Assert.That(provideHit.Name).IsEqualTo("shelly-bin");
 
-        Assert.Equal(2, byWords.Length);
-        Assert.Equal("portable-pro", byWords[0].Name);
-        Assert.Equal("portable-kit", byWords[1].Name);
+        await Assert.That(byWords.Length).IsEqualTo(2);
+        await Assert.That(byWords[0].Name).IsEqualTo("portable-pro");
+        await Assert.That(byWords[1].Name).IsEqualTo("portable-kit");
     }
 
-    [Fact]
-    public void FindByNames_UnknownName_IsIgnored()
+    [Test]
+    public async Task FindByNames_UnknownName_IsIgnored()
     {
         var query = CreateService();
 
         var result = query.FindByNames(new HashSet<string>(["portable-kit", "not-real"], StringComparer.Ordinal));
 
-        Assert.Equal("portable-kit", Assert.Single(result).Name);
+        var resultHit = await Assert.That(result).HasSingleItem();
+        await Assert.That(resultHit.Name).IsEqualTo("portable-kit");
     }
 
-    [Fact]
-    public void FindByNames_ExactOrdinal_RejectsNearMisses()
+    [Test]
+    public async Task FindByNames_ExactOrdinal_RejectsNearMisses()
     {
         var query = CreateService();
 
@@ -42,13 +44,14 @@ public class PackageSearchServiceTests
         var wrongCase = query.FindByNames(Query("Shelly-Bin", "SHELLY-BIN"));
         var nearMisses = query.FindByNames(Query("portable", "shelly", "portable-kit-extra"));
 
-        Assert.Equal("shelly-bin", Assert.Single(exact).Name);
-        Assert.Empty(wrongCase);
-        Assert.Empty(nearMisses);
+        var exactHit = await Assert.That(exact).HasSingleItem();
+        await Assert.That(exactHit.Name).IsEqualTo("shelly-bin");
+        await Assert.That(wrongCase).IsEmpty();
+        await Assert.That(nearMisses).IsEmpty();
     }
 
-    [Fact]
-    public void FindByWords_MissingWordOrWrongCase_ReturnsEmpty()
+    [Test]
+    public async Task FindByWords_MissingWordOrWrongCase_ReturnsEmpty()
     {
         var query = CreateService();
 
@@ -56,49 +59,50 @@ public class PackageSearchServiceTests
         var missingWord = query.FindByWords(Query("handheld", "missing"));
         var wrongCase = query.FindByWords(Query("Handheld"));
 
-        Assert.Equal("portable-pro", Assert.Single(allWords).Name);
-        Assert.Empty(missingWord);
-        Assert.Empty(wrongCase);
+        var allWordsHit = await Assert.That(allWords).HasSingleItem();
+        await Assert.That(allWordsHit.Name).IsEqualTo("portable-pro");
+        await Assert.That(missingWord).IsEmpty();
+        await Assert.That(wrongCase).IsEmpty();
     }
 
-    [Fact]
-    public void FindByWords_DefaultCap_CapsAtFiftyOrderedByVotes()
+    [Test]
+    public async Task FindByWords_DefaultCap_CapsAtFiftyOrderedByVotes()
     {
         var query = CreateService(VoteRankedIndex(60));
 
         var results = query.FindByWords(Query("pkg"));
 
-        Assert.Equal(50, results.Length);
-        Assert.Equal("pkg-59", results[0].Name);
-        Assert.Equal("pkg-10", results[^1].Name);
+        await Assert.That(results.Length).IsEqualTo(50);
+        await Assert.That(results[0].Name).IsEqualTo("pkg-59");
+        await Assert.That(results[^1].Name).IsEqualTo("pkg-10");
     }
 
-    [Fact]
-    public void FindByWords_ConfiguredCap_CapsAtTheConfiguredLimit()
+    [Test]
+    public async Task FindByWords_ConfiguredCap_CapsAtTheConfiguredLimit()
     {
         var query = CreateService(VoteRankedIndex(60), maxRankedResults: 20);
 
         var results = query.FindByWords(Query("pkg"));
 
-        Assert.Equal(20, results.Length);
-        Assert.Equal("pkg-59", results[0].Name);
-        Assert.Equal("pkg-40", results[^1].Name);
+        await Assert.That(results.Length).IsEqualTo(20);
+        await Assert.That(results[0].Name).IsEqualTo("pkg-59");
+        await Assert.That(results[^1].Name).IsEqualTo("pkg-40");
     }
 
-    [Fact]
-    public void FindByNamesAndProvides_RankedCapConfigured_StayUncapped()
+    [Test]
+    public async Task FindByNamesAndProvides_RankedCapConfigured_StayUncapped()
     {
         // /v1/packages rows hydrate their remaining fields through by=name batches of up to 100
         // names, so the ranked cap must not be generalized to the other two modes.
         var names = Enumerable.Range(0, 60).Select(i => $"pkg-{i:00}").ToArray();
         var query = CreateService(TestData.IndexFromNames(names), maxRankedResults: 1);
 
-        Assert.Equal(60, query.FindByNames(Query(names)).Length);
-        Assert.Equal(60, query.FindByProvides(Query(names)).Length);
+        await Assert.That(query.FindByNames(Query(names)).Length).IsEqualTo(60);
+        await Assert.That(query.FindByProvides(Query(names)).Length).IsEqualTo(60);
     }
 
-    [Fact]
-    public void FindByProvides_ExactKeysAndOverlap_Deduplicates()
+    [Test]
+    public async Task FindByProvides_ExactKeysAndOverlap_Deduplicates()
     {
         var query = CreateService(PackageIndexBuilder.BuildFromPackages(
         [
@@ -111,13 +115,13 @@ public class PackageSearchServiceTests
         var deduplicated = query.FindByProvides(Query("alias-one", "alias-two"));
         var substring = query.FindByProvides(Query("alias"));
 
-        Assert.Equal(["explicit-provider", "multi-provider"], SortedNames(exact), StringComparer.Ordinal);
-        Assert.Equal(["explicit-provider", "multi-provider"], SortedNames(deduplicated), StringComparer.Ordinal);
-        Assert.Empty(substring);
+        await Assert.That(SortedNames(exact)).IsEquivalentTo(["explicit-provider", "multi-provider"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        await Assert.That(SortedNames(deduplicated)).IsEquivalentTo(["explicit-provider", "multi-provider"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        await Assert.That(substring).IsEmpty();
     }
 
-    [Fact]
-    public void FindByProvides_NoExplicitProvides_FallsBackToSelfName()
+    [Test]
+    public async Task FindByProvides_NoExplicitProvides_FallsBackToSelfName()
     {
         var query = CreateService(PackageIndexBuilder.BuildFromPackages(
         [
@@ -130,9 +134,10 @@ public class PackageSearchServiceTests
         var explicitSelfName = query.FindByProvides(Query("explicit-provider"));
         var unknown = query.FindByProvides(Query("not-real"));
 
-        Assert.Equal("plain-pkg", Assert.Single(selfNameFallback).Name);
-        Assert.Empty(explicitSelfName);
-        Assert.Empty(unknown);
+        var fallbackHit = await Assert.That(selfNameFallback).HasSingleItem();
+        await Assert.That(fallbackHit.Name).IsEqualTo("plain-pkg");
+        await Assert.That(explicitSelfName).IsEmpty();
+        await Assert.That(unknown).IsEmpty();
     }
 
     private static PackageSearchService CreateService(SearchIndexData? index = null, int maxRankedResults = 50)

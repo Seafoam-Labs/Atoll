@@ -6,7 +6,6 @@ using Atoll.Api.Services.Ui;
 using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Options;
-using Xunit;
 
 namespace Atoll.Api.Tests.Ui;
 
@@ -16,10 +15,11 @@ namespace Atoll.Api.Tests.Ui;
 /// the 30s seeded/head snapshot; warmup iterations absorb it, so measured calls reflect what
 /// every page load, sort toggle, or filter change costs - not the periodic repository read.
 ///
-/// Log-only measurements: output goes to <see cref="ITestOutputHelper"/>; run the single test
-/// and read the table from the runner's detailed test output. Assertions are scale/behaviour
-/// sanity checks, not timing gates, so this is safe to keep in the normal test run.
+/// Log-only measurements: output goes through TUnit's test output; run the single test with
+/// <c>--output Detailed</c> and read the table from the runner's detailed test output. Assertions
+/// are scale/behaviour sanity checks, not timing gates, so this is safe to keep in the normal test run.
 /// </summary>
+[NotInParallel("Perf")]
 public class PackageCatalogServicePerfTests
 {
     private const int PackageCount = 85_000;
@@ -32,11 +32,10 @@ public class PackageCatalogServicePerfTests
 
     private readonly PackageCatalogService _service;
     private readonly string _singleHitQuery = null!;
-    private readonly ITestOutputHelper _output;
 
-    public PackageCatalogServicePerfTests(ITestOutputHelper output)
+
+    public PackageCatalogServicePerfTests()
     {
-        _output = output;
         var rng = new Random(12345);
         var names = ImmutableDictionary.CreateBuilder<string, AurPackageMetadata>(StringComparer.Ordinal);
         var seeded = new string[SeededCount];
@@ -88,10 +87,10 @@ public class PackageCatalogServicePerfTests
             Options.Create(new AtollOptions()));
     }
 
-    [Fact]
+    [Test]
     public async Task SearchAsync_RealisticIndexScale_ReproducesExpectedPagingShape()
     {
-        _output.WriteLine(
+        TestContext.GetRequiredCurrent().Output.WriteLine(
             $"index={PackageCount:N0} packages, seeded={SeededCount:N0}, " +
             $"page size={PackageCatalogService.PageSize}, iterations={Iterations}, .NET {Environment.Version}");
 
@@ -144,23 +143,21 @@ public class PackageCatalogServicePerfTests
         CatalogResult? last = null;
 
         var measurement = await MeasureAsync(async () =>
-            last = await _service.SearchAsync(query, seededFilter, securityFilter, mode, sort, page, TestContext.Current.CancellationToken));
+            last = await _service.SearchAsync(query, seededFilter, securityFilter, mode, sort, page, TestContext.Current!.Execution.CancellationToken));
 
-        _output.WriteLine(
+        TestContext.GetRequiredCurrent().Output.WriteLine(
             $"{label,-44} matches={last!.TotalMatches,6}  rows={last.Rows.Count,3}  " +
             $"median={measurement.MedianMs,8:F2} ms  min={measurement.MinMs,7:F2} ms  " +
             $"alloc={measurement.AllocatedBytesPerCall / 1024.0,9:F0} KB/call");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             if (expectedTotal is { } total)
-                Assert.Equal(total, last.TotalMatches);
+                await Assert.That(last.TotalMatches).IsEqualTo(total);
 
-            Assert.Equal(Math.Min(last.TotalMatches, PackageCatalogService.PageSize), last.Rows.Count);
-            Assert.Equal(
-                (last.TotalMatches + PackageCatalogService.PageSize - 1) / PackageCatalogService.PageSize,
-                last.TotalPages);
-        });
+            await Assert.That(last.Rows.Count).IsEqualTo(Math.Min(last.TotalMatches, PackageCatalogService.PageSize));
+            await Assert.That(last.TotalPages).IsEqualTo((last.TotalMatches + PackageCatalogService.PageSize - 1) / PackageCatalogService.PageSize);
+        }
     }
 
     private static async Task<Measurement> MeasureAsync(Func<Task<CatalogResult>> call)

@@ -1,29 +1,29 @@
 using Atoll.Api.Services.Catalog;
 using Atoll.Api.Services.Catalog.Persistence;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Catalog.Persistence;
 
 public class AurMetadataDeltaTests
 {
-    [Fact]
-    public void Compute_EmptyPrevious_TreatsTheWholeSnapshotAsUpserts()
+    [Test]
+    public async Task Compute_EmptyPrevious_TreatsTheWholeSnapshotAsUpserts()
     {
         var snapshot = new[] { Meta("a"), Meta("b"), Meta("c") };
 
         var delta = AurMetadataDelta.Compute(Previous(), snapshot);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(snapshot, delta.Upserts);
-            Assert.Empty(delta.Removals);
-            Assert.Equal(0, delta.Unchanged);
-            Assert.False(delta.IsEmpty);
-        });
+            await Assert.That(delta.Upserts).IsEquivalentTo(snapshot, CollectionOrdering.Matching);
+            await Assert.That(delta.Removals).IsEmpty();
+            await Assert.That(delta.Unchanged).IsEqualTo(0);
+            await Assert.That(delta.IsEmpty).IsFalse();
+        }
     }
 
-    [Fact]
-    public void Compute_UnchangedSnapshot_IsEmpty()
+    [Test]
+    public async Task Compute_UnchangedSnapshot_IsEmpty()
     {
         // The two snapshots are separately constructed, so this only reads as unchanged when the
         // comparison is structural rather than reference based.
@@ -31,101 +31,102 @@ public class AurMetadataDeltaTests
 
         var delta = AurMetadataDelta.Compute(Previous(persisted), [Meta("a"), Meta("b")]);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.True(delta.IsEmpty);
-            Assert.Empty(delta.Upserts);
-            Assert.Empty(delta.Removals);
-            Assert.Equal(2, delta.Unchanged);
-        });
+            await Assert.That(delta.IsEmpty).IsTrue();
+            await Assert.That(delta.Upserts).IsEmpty();
+            await Assert.That(delta.Removals).IsEmpty();
+            await Assert.That(delta.Unchanged).IsEqualTo(2);
+        }
     }
 
-    [Fact]
-    public void Compute_EmptySnapshot_RemovesEveryPersistedName()
+    [Test]
+    public async Task Compute_EmptySnapshot_RemovesEveryPersistedName()
     {
         var previous = new[] { Meta("a"), Meta("b") };
 
         var delta = AurMetadataDelta.Compute(Previous(previous), []);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Empty(delta.Upserts);
-            Assert.Equal(["a", "b"], delta.Removals.Order(StringComparer.Ordinal), StringComparer.Ordinal);
-            Assert.Equal(0, delta.Unchanged);
-        });
+            await Assert.That(delta.Upserts).IsEmpty();
+            await Assert.That(delta.Removals.Order(StringComparer.Ordinal)).IsEquivalentTo(["a", "b"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(delta.Unchanged).IsEqualTo(0);
+        }
     }
 
-    [Fact]
-    public void Compute_ChangedScalar_ProducesOneUpsertAndLeavesTheRestUntouched()
+    [Test]
+    public async Task Compute_ChangedScalar_ProducesOneUpsertAndLeavesTheRestUntouched()
     {
         var persisted = Meta("a");
         var changed = Meta("b") with { Version = "2.0-1", NumVotes = 9 };
 
         var delta = AurMetadataDelta.Compute(Previous(persisted, Meta("b")), [Meta("a"), changed]);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal([changed], delta.Upserts);
-            Assert.Empty(delta.Removals);
-            Assert.Equal(1, delta.Unchanged);
-        });
+            await Assert.That(delta.Upserts).IsEquivalentTo([changed], CollectionOrdering.Matching);
+            await Assert.That(delta.Removals).IsEmpty();
+            await Assert.That(delta.Unchanged).IsEqualTo(1);
+        }
     }
 
-    [Theory]
-    [InlineData(nameof(AurPackageMetadata.Depends))]
-    [InlineData(nameof(AurPackageMetadata.MakeDepends))]
-    [InlineData(nameof(AurPackageMetadata.OptDepends))]
-    [InlineData(nameof(AurPackageMetadata.Conflicts))]
-    [InlineData(nameof(AurPackageMetadata.Provides))]
-    [InlineData(nameof(AurPackageMetadata.License))]
-    [InlineData(nameof(AurPackageMetadata.Keywords))]
-    [InlineData(nameof(AurPackageMetadata.CoMaintainers))]
-    [InlineData(nameof(AurPackageMetadata.CheckDepends))]
-    [InlineData(nameof(AurPackageMetadata.Groups))]
-    [InlineData(nameof(AurPackageMetadata.Replaces))]
-    public void Compute_ChangedCollectionField_ProducesOneUpsert(string field)
+    [Test]
+    [Arguments(nameof(AurPackageMetadata.Depends))]
+    [Arguments(nameof(AurPackageMetadata.MakeDepends))]
+    [Arguments(nameof(AurPackageMetadata.OptDepends))]
+    [Arguments(nameof(AurPackageMetadata.Conflicts))]
+    [Arguments(nameof(AurPackageMetadata.Provides))]
+    [Arguments(nameof(AurPackageMetadata.License))]
+    [Arguments(nameof(AurPackageMetadata.Keywords))]
+    [Arguments(nameof(AurPackageMetadata.CoMaintainers))]
+    [Arguments(nameof(AurPackageMetadata.CheckDepends))]
+    [Arguments(nameof(AurPackageMetadata.Groups))]
+    [Arguments(nameof(AurPackageMetadata.Replaces))]
+    public async Task Compute_ChangedCollectionField_ProducesOneUpsert(string field)
     {
         var persisted = Meta("a");
         var changed = WithCollection(Meta("a"), field, ["extra"]);
 
         var delta = AurMetadataDelta.Compute(Previous(persisted), [changed]);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal([changed], delta.Upserts);
-            Assert.Empty(delta.Removals);
-            Assert.Equal(0, delta.Unchanged);
-        });
+            await Assert.That(delta.Upserts).IsEquivalentTo([changed], CollectionOrdering.Matching);
+            await Assert.That(delta.Removals).IsEmpty();
+            await Assert.That(delta.Unchanged).IsEqualTo(0);
+        }
     }
 
-    [Fact]
-    public void Compute_AddedName_ProducesOneUpsert()
+    [Test]
+    public async Task Compute_AddedName_ProducesOneUpsert()
     {
         var delta = AurMetadataDelta.Compute(Previous(Meta("a")), [Meta("a"), Meta("b")]);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("b", Assert.Single(delta.Upserts).Name);
-            Assert.Empty(delta.Removals);
-            Assert.Equal(1, delta.Unchanged);
-        });
+            var added = await Assert.That(delta.Upserts).HasSingleItem();
+            await Assert.That(added.Name).IsEqualTo("b");
+            await Assert.That(delta.Removals).IsEmpty();
+            await Assert.That(delta.Unchanged).IsEqualTo(1);
+        }
     }
 
-    [Fact]
-    public void Compute_VanishedName_ProducesOneRemoval()
+    [Test]
+    public async Task Compute_VanishedName_ProducesOneRemoval()
     {
         var delta = AurMetadataDelta.Compute(Previous(Meta("a"), Meta("b")), [Meta("a")]);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Empty(delta.Upserts);
-            Assert.Equal(["b"], delta.Removals, StringComparer.Ordinal);
-            Assert.Equal(1, delta.Unchanged);
-        });
+            await Assert.That(delta.Upserts).IsEmpty();
+            await Assert.That(delta.Removals).IsEquivalentTo(["b"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(delta.Unchanged).IsEqualTo(1);
+        }
     }
 
-    [Fact]
-    public void Compute_PopularityOnlyChange_IsClassifiedAsChanged()
+    [Test]
+    public async Task Compute_PopularityOnlyChange_IsClassifiedAsChanged()
     {
         // Upstream rescales popularity across the corpus without touching LastModified, so a
         // LastModified gate would miss it and the persisted copy would rank on stale numbers.
@@ -135,19 +136,19 @@ public class AurMetadataDeltaTests
             Previous(persisted),
             [Meta("a") with { Popularity = 10.84, LastModified = 1700000000 }]);
 
-        var upsert = Assert.Single(delta.Upserts);
+        var upsert = await Assert.That(delta.Upserts).HasSingleItem();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(10.84, upsert.Popularity);
-            Assert.Equal(persisted.LastModified, upsert.LastModified);
-            Assert.Empty(delta.Removals);
-            Assert.Equal(0, delta.Unchanged);
-        });
+            await Assert.That(upsert.Popularity).IsEqualTo(10.84);
+            await Assert.That(upsert.LastModified).IsEqualTo(persisted.LastModified);
+            await Assert.That(delta.Removals).IsEmpty();
+            await Assert.That(delta.Unchanged).IsEqualTo(0);
+        }
     }
 
-    [Fact]
-    public void Compute_SameNameResubmittedUnderANewId_ProducesOneUpsertCarryingTheNewId()
+    [Test]
+    public async Task Compute_SameNameResubmittedUnderANewId_ProducesOneUpsertCarryingTheNewId()
     {
         // Upstream deletes and resubmits a package inside one window; name keying replaces the
         // document wholesale rather than reading as an add/remove pair.
@@ -155,29 +156,30 @@ public class AurMetadataDeltaTests
 
         var delta = AurMetadataDelta.Compute(Previous(persisted), [Meta("a", id: 900)]);
 
-        Assert.Multiple(() =>
+        var upsert = await Assert.That(delta.Upserts).HasSingleItem();
+        using (Assert.Multiple())
         {
-            var upsert = Assert.Single(delta.Upserts);
-            Assert.Empty(delta.Removals);
-            Assert.Equal(900, upsert.Id);
-            Assert.Equal("a", upsert.Name);
-        });
+            await Assert.That(delta.Removals).IsEmpty();
+            await Assert.That(upsert.Id).IsEqualTo(900);
+            await Assert.That(upsert.Name).IsEqualTo("a");
+        }
     }
 
-    [Fact]
-    public void Compute_RepeatedNameInTheSnapshot_KeepsTheLastEntry()
+    [Test]
+    public async Task Compute_RepeatedNameInTheSnapshot_KeepsTheLastEntry()
     {
         var first = Meta("a") with { Version = "1.0-1" };
         var last = Meta("a") with { Version = "2.0-1" };
 
         var delta = AurMetadataDelta.Compute(Previous(first), [first, last]);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // Two upserts for one id in an unordered bulk write would have no defined winner.
-            Assert.Equal("2.0-1", Assert.Single(delta.Upserts).Version);
-            Assert.Equal(0, delta.Unchanged);
-        });
+            var repeated = await Assert.That(delta.Upserts).HasSingleItem();
+            await Assert.That(repeated.Version).IsEqualTo("2.0-1");
+            await Assert.That(delta.Unchanged).IsEqualTo(0);
+        }
     }
 
     private static AurPackageMetadata Meta(string name, long id = 1)

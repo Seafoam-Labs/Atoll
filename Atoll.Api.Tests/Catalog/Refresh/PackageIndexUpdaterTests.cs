@@ -10,7 +10,7 @@ using Atoll.Api.Services.Catalog.Refresh;
 using Atoll.Api.Tests.Fakes;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Catalog.Refresh;
 
@@ -25,7 +25,7 @@ public class PackageIndexUpdaterTests
             NullLogger<UpstreamPackageReconciler>.Instance);
     }
 
-    [Fact]
+    [Test]
     public async Task DownloadAndReloadAsync_UnparseablePayload_RecordsFailureAndLeavesIndexUntouched()
     {
         var invalidPayload = new byte[] { 0x01, 0x02, 0x03, 0x04 };
@@ -49,19 +49,19 @@ public class PackageIndexUpdaterTests
         var outcome = await coordinator.DownloadAndReloadAsync(CancellationToken.None);
         var status = coordinator.GetStatus();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(PackageIndexRefreshOutcome.Failed, outcome);
-            Assert.Equal(1, status.Attempts);
-            Assert.Equal(0, status.Successes);
-            Assert.Equal(1, status.Failures);
-            Assert.NotNull(status.LastStartedUtc);
-            Assert.NotNull(status.LastFailedUtc);
-            Assert.Empty(store.Current.ByNames);
-        });
+            await Assert.That(outcome).IsEqualTo(PackageIndexRefreshOutcome.Failed);
+            await Assert.That(status.Attempts).IsEqualTo(1);
+            await Assert.That(status.Successes).IsEqualTo(0);
+            await Assert.That(status.Failures).IsEqualTo(1);
+            await Assert.That(status.LastStartedUtc).IsNotNull();
+            await Assert.That(status.LastFailedUtc).IsNotNull();
+            await Assert.That(store.Current.ByNames).IsEmpty();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task DownloadAndReloadAsync_SecondCycle_SendsRetainedValidatorsAndReturnsNotModified()
     {
         var payload = Gzip("[{\"ID\":1,\"Name\":\"demo\",\"PackageBase\":\"demo\",\"Version\":\"1.0-1\"}]");
@@ -87,20 +87,20 @@ public class PackageIndexUpdaterTests
         var second = await coordinator.DownloadAndReloadAsync(CancellationToken.None);
         var status = coordinator.GetStatus();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // The 304 cycle must not read as a swap: only a new generation warms the derived views.
-            Assert.Equal(PackageIndexRefreshOutcome.Refreshed, first);
-            Assert.Equal(PackageIndexRefreshOutcome.NotModified, second);
-            Assert.True(handler.SawConditionalRequest);
-            Assert.Equivalent(new[] { "demo" }, store.Current.ByNames.Keys, strict: true);
-            Assert.Equal(2, status.Attempts);
-            Assert.Equal(2, status.Successes);
-            Assert.Equal(0, status.Failures);
-        });
+            await Assert.That(first).IsEqualTo(PackageIndexRefreshOutcome.Refreshed);
+            await Assert.That(second).IsEqualTo(PackageIndexRefreshOutcome.NotModified);
+            await Assert.That(handler.SawConditionalRequest).IsTrue();
+            await Assert.That(store.Current.ByNames.Keys).IsEquivalentTo(new[] { "demo" });
+            await Assert.That(status.Attempts).IsEqualTo(2);
+            await Assert.That(status.Successes).IsEqualTo(2);
+            await Assert.That(status.Failures).IsEqualTo(0);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task DownloadAndReloadAsync_EmptyDump_FailsAndRetainsPreviousState()
     {
         var aurMetadata = new InMemoryAurMetadataRepository();
@@ -126,16 +126,16 @@ public class PackageIndexUpdaterTests
         var status = coordinator.GetStatus();
         var retained = await aurMetadata.LoadAsync(CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(PackageIndexRefreshOutcome.Failed, outcome);
-            Assert.Equal(1, status.Failures);
-            Assert.Equivalent(new[] { "demo" }, store.Current.ByNames.Keys, strict: true);
-            Assert.Equivalent(new[] { "demo" }, retained.Select(p => p.Name), strict: true);
-        });
+            await Assert.That(outcome).IsEqualTo(PackageIndexRefreshOutcome.Failed);
+            await Assert.That(status.Failures).IsEqualTo(1);
+            await Assert.That(store.Current.ByNames.Keys).IsEquivalentTo(new[] { "demo" });
+            await Assert.That(retained.Select(p => p.Name)).IsEquivalentTo(new[] { "demo" });
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task DownloadAndReloadAsync_CyclesAfterRecovery_CountOnlyTheCurrentStreak()
     {
         var handler = new ScriptedHttpMessageHandler(
@@ -160,33 +160,33 @@ public class PackageIndexUpdaterTests
             NullLogger<PackageIndexUpdater>.Instance,
             InertReconciler());
 
-        Assert.Equal(PackageIndexRefreshOutcome.Failed, await coordinator.DownloadAndReloadAsync(CancellationToken.None));
-        Assert.Equal(1, coordinator.GetStatus().ConsecutiveFailures);
+        await Assert.That(await coordinator.DownloadAndReloadAsync(CancellationToken.None)).IsEqualTo(PackageIndexRefreshOutcome.Failed);
+        await Assert.That(coordinator.GetStatus().ConsecutiveFailures).IsEqualTo(1);
 
-        Assert.Equal(PackageIndexRefreshOutcome.Refreshed, await coordinator.DownloadAndReloadAsync(CancellationToken.None));
-        Assert.Equal(0, coordinator.GetStatus().ConsecutiveFailures);
+        await Assert.That(await coordinator.DownloadAndReloadAsync(CancellationToken.None)).IsEqualTo(PackageIndexRefreshOutcome.Refreshed);
+        await Assert.That(coordinator.GetStatus().ConsecutiveFailures).IsEqualTo(0);
 
         // An unmodified cycle is a cycle that got through, so it keeps the streak clear.
-        Assert.Equal(PackageIndexRefreshOutcome.NotModified, await coordinator.DownloadAndReloadAsync(CancellationToken.None));
-        Assert.Equal(0, coordinator.GetStatus().ConsecutiveFailures);
+        await Assert.That(await coordinator.DownloadAndReloadAsync(CancellationToken.None)).IsEqualTo(PackageIndexRefreshOutcome.NotModified);
+        await Assert.That(coordinator.GetStatus().ConsecutiveFailures).IsEqualTo(0);
 
-        Assert.Equal(PackageIndexRefreshOutcome.Failed, await coordinator.DownloadAndReloadAsync(CancellationToken.None));
-        Assert.Equal(PackageIndexRefreshOutcome.Failed, await coordinator.DownloadAndReloadAsync(CancellationToken.None));
+        await Assert.That(await coordinator.DownloadAndReloadAsync(CancellationToken.None)).IsEqualTo(PackageIndexRefreshOutcome.Failed);
+        await Assert.That(await coordinator.DownloadAndReloadAsync(CancellationToken.None)).IsEqualTo(PackageIndexRefreshOutcome.Failed);
 
         var status = coordinator.GetStatus();
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(5, status.Attempts);
-            Assert.Equal(2, status.Successes);
-            Assert.Equal(3, status.Failures);
-            Assert.Equal(2, status.ConsecutiveFailures);
+            await Assert.That(status.Attempts).IsEqualTo(5);
+            await Assert.That(status.Successes).IsEqualTo(2);
+            await Assert.That(status.Failures).IsEqualTo(3);
+            await Assert.That(status.ConsecutiveFailures).IsEqualTo(2);
             // Recovery must not erase the history the page flags on.
-            Assert.NotNull(status.LastFailedUtc);
-            Assert.NotNull(status.LastSucceededUtc);
-        });
+            await Assert.That(status.LastFailedUtc).IsNotNull();
+            await Assert.That(status.LastSucceededUtc).IsNotNull();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task DownloadAndReloadAsync_SuspiciousShrink_DefersPruningUntilConfirmed()
     {
         var handler = new ScriptedHttpMessageHandler(
@@ -213,31 +213,27 @@ public class PackageIndexUpdaterTests
             NullLogger<PackageIndexUpdater>.Instance,
             reconciler);
 
-        Assert.Equal(PackageIndexRefreshOutcome.Refreshed,
-            await coordinator.DownloadAndReloadAsync(CancellationToken.None));
-        Assert.Empty(packages.Deleted);
+        await Assert.That(await coordinator.DownloadAndReloadAsync(CancellationToken.None)).IsEqualTo(PackageIndexRefreshOutcome.Refreshed);
+        await Assert.That(packages.Deleted).IsEmpty();
 
-        Assert.Equal(PackageIndexRefreshOutcome.Refreshed,
-            await coordinator.DownloadAndReloadAsync(CancellationToken.None));
-        Assert.Empty(packages.Deleted);
+        await Assert.That(await coordinator.DownloadAndReloadAsync(CancellationToken.None)).IsEqualTo(PackageIndexRefreshOutcome.Refreshed);
+        await Assert.That(packages.Deleted).IsEmpty();
 
         // The archive re-answers the retained old validators with 304; that is not the
         // confirmation download, so pruning must stay deferred.
-        Assert.Equal(PackageIndexRefreshOutcome.NotModified,
-            await coordinator.DownloadAndReloadAsync(CancellationToken.None));
-        Assert.Empty(packages.Deleted);
-        Assert.Equal("\"v1\"", handler.SeenValidators[2]!.Tag);
+        await Assert.That(await coordinator.DownloadAndReloadAsync(CancellationToken.None)).IsEqualTo(PackageIndexRefreshOutcome.NotModified);
+        await Assert.That(packages.Deleted).IsEmpty();
+        await Assert.That(handler.SeenValidators[2]!.Tag).IsEqualTo("\"v1\"");
 
-        Assert.Equal(PackageIndexRefreshOutcome.Refreshed,
-            await coordinator.DownloadAndReloadAsync(CancellationToken.None));
-        Assert.Multiple(() =>
+        await Assert.That(await coordinator.DownloadAndReloadAsync(CancellationToken.None)).IsEqualTo(PackageIndexRefreshOutcome.Refreshed);
+        using (Assert.Multiple())
         {
-            Assert.Equivalent(new[] { "p10", "p6", "p7", "p8", "p9" }, packages.Deleted, strict: true);
-            Assert.Equal(4, coordinator.GetStatus().Successes);
-        });
+            await Assert.That(packages.Deleted).IsEquivalentTo(new[] { "p10", "p6", "p7", "p8", "p9" });
+            await Assert.That(coordinator.GetStatus().Successes).IsEqualTo(4);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task DownloadAndReloadAsync_SequentialCycles_PersistOnlyChangedPackages()
     {
         var handler = new ScriptedHttpMessageHandler(
@@ -266,15 +262,15 @@ public class PackageIndexUpdaterTests
         await coordinator.DownloadAndReloadAsync(CancellationToken.None);
         var retained = await aurMetadata.LoadAsync(CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // An empty first cycle means a fresh host, so it writes the whole snapshot; the second
             // writes only the added package; the third sees an identical dump and writes nothing.
-            Assert.Equal([2, 1, 0], aurMetadata.Deltas.Select(d => d.Upserts.Count));
-            Assert.Equal([0, 0, 0], aurMetadata.Deltas.Select(d => d.Removals.Count));
-            Assert.Equal([0, 2, 3], aurMetadata.Deltas.Select(d => d.Unchanged));
-            Assert.Equal(["p1", "p2", "p3"], retained.Select(p => p.Name).Order(StringComparer.Ordinal), StringComparer.Ordinal);
-        });
+            await Assert.That(aurMetadata.Deltas.Select(d => d.Upserts.Count)).IsEquivalentTo([2, 1, 0], CollectionOrdering.Matching);
+            await Assert.That(aurMetadata.Deltas.Select(d => d.Removals.Count)).IsEquivalentTo([0, 0, 0], CollectionOrdering.Matching);
+            await Assert.That(aurMetadata.Deltas.Select(d => d.Unchanged)).IsEquivalentTo([0, 2, 3], CollectionOrdering.Matching);
+            await Assert.That(retained.Select(p => p.Name).Order(StringComparer.Ordinal)).IsEquivalentTo(["p1", "p2", "p3"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        }
     }
 
     private static AurMetadataDelta FullSync(params AurPackageMetadata[] packages)

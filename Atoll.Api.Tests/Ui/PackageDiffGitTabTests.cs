@@ -3,7 +3,6 @@ using Atoll.Api.Services.Git;
 using Atoll.Api.Services.Packages.Persistence;
 using Atoll.Api.Services.Security;
 using Atoll.Api.Tests.Support;
-using Xunit;
 
 namespace Atoll.Api.Tests.Ui;
 
@@ -11,17 +10,18 @@ namespace Atoll.Api.Tests.Ui;
 ///     The diff tab end to end against the real <c>git</c> CLI. Its own factory opts back in to
 ///     <see cref="GitTextDiffer" />, since <see cref="SecurityTestFactory" /> stubs the differ by default.
 /// </summary>
-[Trait("Category", "RequiresGit")]
-public sealed class PackageDiffGitTabTests : IAsyncLifetime
+[Property("Category", "RequiresGit")]
+public sealed class PackageDiffGitTabTests
 {
     // Nullable because InitializeAsync can skip the whole class before the host is built.
     private SecurityTestFactory? _factory;
     private HttpClient? _client;
 
-    public async ValueTask InitializeAsync()
+    [Before(Test)]
+    public async Task InitializeAsync()
     {
-        var (exitCode, _) = await GitClient.TryExecuteAsync(["--version"], CancellationToken.None);
-        Assert.SkipUnless(exitCode == 0, "git binary is required for these tests");
+        if (!await GitTestAvailability.IsAvailableAsync())
+            Skip.Test("git binary is required for these tests");
 
         _factory = new SecurityTestFactory { Differ = new GitTextDiffer() };
         _client = _factory.CreateClient();
@@ -58,7 +58,8 @@ public sealed class PackageDiffGitTabTests : IAsyncLifetime
         await _factory.SecurityRepository.ScanRevisionAsync("shelly-bin", "rev-2", SecurityStatus.Verified);
     }
 
-    public async ValueTask DisposeAsync()
+    [After(Test)]
+    public async Task DisposeAsync()
     {
         _client?.Dispose();
         if (_factory is not null)
@@ -82,38 +83,38 @@ public sealed class PackageDiffGitTabTests : IAsyncLifetime
         };
     }
 
-    [Fact]
+    [Test]
     public async Task DiffTab_RendersUnifiedDiffForChangedRevision()
     {
         // No ?from, so the base is rev-1, the revision immediately older than head.
         var response = await _client!.GetAsync(
-            "/package/shelly-bin/diff?to=rev-2", TestContext.Current.CancellationToken);
+            "/package/shelly-bin/diff?to=rev-2", TestContext.Current!.Execution.CancellationToken);
         // Razor HTML-escapes the diff text ('+' becomes &#x2B;), which the browser decodes before
         // highlight.js reads textContent - decode here so the assertions read like the rendered diff.
         var body = WebUtility.HtmlDecode(
-            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+            await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Multiple(() =>
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        using (Assert.Multiple())
         {
-            Assert.Contains("language-diff", body, StringComparison.Ordinal);
+            await Assert.That(body).Contains("language-diff");
             // The header carries the real package path, not a temp name.
-            Assert.Contains("--- a/PKGBUILD", body, StringComparison.Ordinal);
-            Assert.Contains("+++ b/PKGBUILD", body, StringComparison.Ordinal);
-            Assert.Contains("-pkgname=old", body, StringComparison.Ordinal);
-            Assert.Contains("+pkgname=new", body, StringComparison.Ordinal);
-            Assert.Contains("1 file changed", body, StringComparison.Ordinal);
-        });
+            await Assert.That(body).Contains("--- a/PKGBUILD");
+            await Assert.That(body).Contains("+++ b/PKGBUILD");
+            await Assert.That(body).Contains("-pkgname=old");
+            await Assert.That(body).Contains("+pkgname=new");
+            await Assert.That(body).Contains("1 file changed");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task DiffTab_ShowsNoContentChangesWhenTheRangeIsIdentical()
     {
         var response = await _client!.GetAsync(
-            "/package/shelly-bin/diff?from=rev-2&to=rev-2", TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            "/package/shelly-bin/diff?from=rev-2&to=rev-2", TestContext.Current!.Execution.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("These are the same revision", body, StringComparison.Ordinal);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(body).Contains("These are the same revision");
     }
 }

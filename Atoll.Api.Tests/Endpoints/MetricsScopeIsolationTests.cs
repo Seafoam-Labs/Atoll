@@ -1,13 +1,12 @@
 using Atoll.Api.Services.Metrics;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Atoll.Api.Tests.Endpoints;
 
 public class MetricsScopeIsolationTests
 {
-    [Fact]
+    [Test]
     public async Task GetMetrics_ParallelTestingHosts_ScrapeOnlyOwnAtollMeterScope()
     {
         // Guards against the parallel-runner flake: WebApplicationFactory hosts
@@ -18,17 +17,17 @@ public class MetricsScopeIsolationTests
 
         var hostScope = host.Services.GetRequiredService<AtollMetrics>().ScopeName;
         var otherScope = other.Services.GetRequiredService<AtollMetrics>().ScopeName;
-        Assert.NotEqual(hostScope, otherScope, StringComparer.Ordinal);
+        await Assert.That(otherScope).IsNotEqualTo(hostScope);
 
         var client = host.CreateClient();
-        await client.GetAsync("/v1/search?query=portable-kit", TestContext.Current.CancellationToken);
-        var body = await client.GetStringAsync("/metrics", TestContext.Current.CancellationToken);
+        await client.GetAsync("/v1/search?query=portable-kit", TestContext.Current!.Execution.CancellationToken);
+        var body = await client.GetStringAsync("/metrics", TestContext.Current!.Execution.CancellationToken);
 
         var atollLines = body.Split('\n')
             .Where(static line => line.StartsWith("atoll_", StringComparison.Ordinal))
             .ToList();
 
-        Assert.NotEmpty(atollLines);
-        Assert.All(atollLines, line => Assert.Contains($"otel_scope_name=\"{hostScope}\"", line, StringComparison.Ordinal));
+        await Assert.That(atollLines).IsNotEmpty();
+        await Assert.That(atollLines).All(line => line.Contains($"otel_scope_name=\"{hostScope}\"", StringComparison.Ordinal));
     }
 }

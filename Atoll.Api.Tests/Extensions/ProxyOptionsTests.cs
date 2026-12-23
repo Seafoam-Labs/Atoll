@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Extensions;
 
@@ -24,25 +24,25 @@ public class ProxyOptionsTests
         return provider.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value;
     }
 
-    [Fact]
-    public void AddAtollInfrastructure_UnconfiguredProxy_KeepsFrameworkLoopbackDefaults()
+    [Test]
+    public async Task AddAtollInfrastructure_UnconfiguredProxy_KeepsFrameworkLoopbackDefaults()
     {
         var forwarded = BuildForwardedHeaders(new Dictionary<string, string?>(StringComparer.Ordinal));
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto, forwarded.ForwardedHeaders);
-            Assert.Equal("X-Forwarded-Proto", forwarded.ForwardedProtoHeaderName);
-            Assert.Equal(1, forwarded.ForwardLimit);
-            var network = Assert.Single(forwarded.KnownIPNetworks);
-            Assert.Equal(IPAddress.Parse("127.0.0.0"), network.BaseAddress);
-            Assert.Equal(8, network.PrefixLength);
-            Assert.Equal([IPAddress.IPv6Loopback], forwarded.KnownProxies);
-        });
+            await Assert.That(forwarded.ForwardedHeaders).IsEqualTo(ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
+            await Assert.That(forwarded.ForwardedProtoHeaderName).IsEqualTo("X-Forwarded-Proto");
+            await Assert.That(forwarded.ForwardLimit).IsEqualTo(1);
+            var network = await Assert.That(forwarded.KnownIPNetworks).HasSingleItem();
+            await Assert.That(network.BaseAddress).IsEqualTo(IPAddress.Parse("127.0.0.0"));
+            await Assert.That(network.PrefixLength).IsEqualTo(8);
+            await Assert.That(forwarded.KnownProxies.Select(p => p.ToString())).IsEquivalentTo(["::1"], CollectionOrdering.Matching);
+        }
     }
 
-    [Fact]
-    public void AddAtollInfrastructure_ConfiguredNetworksProxiesAndHeaders_ReplaceDefaults()
+    [Test]
+    public async Task AddAtollInfrastructure_ConfiguredNetworksProxiesAndHeaders_ReplaceDefaults()
     {
         var forwarded = BuildForwardedHeaders(new Dictionary<string, string?>(StringComparer.Ordinal)
         {
@@ -52,18 +52,16 @@ public class ProxyOptionsTests
             ["Atoll:Proxy:ForwardLimit"] = "2"
         });
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(
-                [("172.31.0.0", 16), ("10.0.0.0", 8)],
-                forwarded.KnownIPNetworks.Select(network => (network.BaseAddress.ToString(), network.PrefixLength)));
-            Assert.Equal([IPAddress.Parse("192.0.2.10")], forwarded.KnownProxies);
-            Assert.Equal("CloudFront-Forwarded-Proto", forwarded.ForwardedProtoHeaderName);
-            Assert.Equal(2, forwarded.ForwardLimit);
-        });
+            await Assert.That(forwarded.KnownIPNetworks.Select(network => (network.BaseAddress.ToString(), network.PrefixLength))).IsEquivalentTo([("172.31.0.0", 16), ("10.0.0.0", 8)], CollectionOrdering.Matching);
+            await Assert.That(forwarded.KnownProxies.Select(p => p.ToString())).IsEquivalentTo(["192.0.2.10"], CollectionOrdering.Matching);
+            await Assert.That(forwarded.ForwardedProtoHeaderName).IsEqualTo("CloudFront-Forwarded-Proto");
+            await Assert.That(forwarded.ForwardLimit).IsEqualTo(2);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task UseForwardedHeaders_TwoHopChain_RestoresSchemeAndClientIp()
     {
         var services = new ServiceCollection();
@@ -93,20 +91,20 @@ public class ProxyOptionsTests
 
         await app.Build()(context);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("https", context.Request.Scheme);
-            Assert.Equal(IPAddress.Parse("198.51.100.24"), context.Connection.RemoteIpAddress);
-        });
+            await Assert.That(context.Request.Scheme).IsEqualTo("https");
+            await Assert.That(context.Connection.RemoteIpAddress).IsEqualTo(IPAddress.Parse("198.51.100.24"));
+        }
     }
 
-    [Theory]
-    [InlineData("172.31.0.0/33")]
-    [InlineData("172.31.0.0")]
-    [InlineData("172.31.0.1/16")]
-    [InlineData("not-a-network/16")]
-    [InlineData("172.31.0.0/")]
-    [InlineData("/16")]
+    [Test]
+    [Arguments("172.31.0.0/33")]
+    [Arguments("172.31.0.0")]
+    [Arguments("172.31.0.1/16")]
+    [Arguments("not-a-network/16")]
+    [Arguments("172.31.0.0/")]
+    [Arguments("/16")]
     public void KnownNetworks_InvalidCidr_FailsOptionsValidation(string knownNetworks)
     {
         var services = new ServiceCollection();
@@ -118,10 +116,13 @@ public class ProxyOptionsTests
         services.AddAtollOptions(config);
         using var provider = services.BuildServiceProvider();
 
-        Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<ProxyOptions>>().Value);
+        Assert.ThrowsExactly<OptionsValidationException>(() =>
+        {
+            _ = provider.GetRequiredService<IOptions<ProxyOptions>>().Value;
+        });
     }
 
-    [Fact]
+    [Test]
     public void ForwardLimit_Zero_FailsOptionsValidation()
     {
         var services = new ServiceCollection();
@@ -133,6 +134,9 @@ public class ProxyOptionsTests
         services.AddAtollOptions(config);
         using var provider = services.BuildServiceProvider();
 
-        Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<ProxyOptions>>().Value);
+        Assert.ThrowsExactly<OptionsValidationException>(() =>
+        {
+            _ = provider.GetRequiredService<IOptions<ProxyOptions>>().Value;
+        });
     }
 }

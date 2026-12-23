@@ -11,7 +11,7 @@ using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Ui;
 
@@ -72,14 +72,14 @@ public class StatusDashboardServiceTests
             TestHybridCache.New());
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_AssemblesCountsFromAllSources()
     {
         var store = IndexWithPackages(Meta("one"), Meta("two"), Meta("three"));
         var security = new InMemoryPackageSecurityRepository();
-        await security.MarkPendingAsync("one", "rev-1", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current.CancellationToken);
+        await security.MarkPendingAsync("one", "rev-1", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current!.Execution.CancellationToken);
         var exclusions = new InMemorySeedExclusionRepository();
-        await exclusions.RecordDocumentTooLargeAsync("big-base", ["big-base"], 20_000_000, TestContext.Current.CancellationToken);
+        await exclusions.RecordDocumentTooLargeAsync("big-base", ["big-base"], 20_000_000, TestContext.Current!.Execution.CancellationToken);
 
         var service = CreateService(
             store,
@@ -87,25 +87,25 @@ public class StatusDashboardServiceTests
             security: security,
             exclusions: exclusions);
 
-        var model = await service.GetAsync(TestContext.Current.CancellationToken);
+        var model = await service.GetAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(3, model.IndexPackages);
-            Assert.Equal(1, model.SeededPackages);
-            Assert.Equal(1, model.PendingScans);
-            Assert.Equal(1, model.ExcludedPackageBases);
-            Assert.Equal(["big-base"], model.ExcludedPackageBaseNames);
-            Assert.Equal(SeedMode.Direct, model.SeedMode);
-            Assert.True(model.DirectSeed.Enabled);
-            Assert.False(model.BulkSeed.Enabled);
-            Assert.False(model.Refresh.Enabled);
-            Assert.True(model.Security.Enabled);
-            Assert.Equal(0, model.IndexRefresh.Attempts);
-        });
+            await Assert.That(model.IndexPackages).IsEqualTo(3);
+            await Assert.That(model.SeededPackages).IsEqualTo(1);
+            await Assert.That(model.PendingScans).IsEqualTo(1);
+            await Assert.That(model.ExcludedPackageBases).IsEqualTo(1);
+            await Assert.That(model.ExcludedPackageBaseNames).IsEquivalentTo(["big-base"], CollectionOrdering.Matching);
+            await Assert.That(model.SeedMode).IsEqualTo(SeedMode.Direct);
+            await Assert.That(model.DirectSeed.Enabled).IsTrue();
+            await Assert.That(model.BulkSeed.Enabled).IsFalse();
+            await Assert.That(model.Refresh.Enabled).IsFalse();
+            await Assert.That(model.Security.Enabled).IsTrue();
+            await Assert.That(model.IndexRefresh.Attempts).IsEqualTo(0);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_ReportsDisabledSeedAndEnabledRefreshStates()
     {
         var service = CreateService(
@@ -113,85 +113,85 @@ public class StatusDashboardServiceTests
             seedMode: SeedMode.Off,
             refreshEnabled: true);
 
-        var model = await service.GetAsync(TestContext.Current.CancellationToken);
+        var model = await service.GetAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(SeedMode.Off, model.SeedMode);
-            Assert.False(model.DirectSeed.Enabled);
-            Assert.False(model.BulkSeed.Enabled);
-            Assert.True(model.Refresh.Enabled);
-            Assert.Null(model.DirectSeed.LastStartedUtc);
-            Assert.Null(model.DirectSeed.LastFinishedUtc);
-        });
+            await Assert.That(model.SeedMode).IsEqualTo(SeedMode.Off);
+            await Assert.That(model.DirectSeed.Enabled).IsFalse();
+            await Assert.That(model.BulkSeed.Enabled).IsFalse();
+            await Assert.That(model.Refresh.Enabled).IsTrue();
+            await Assert.That(model.DirectSeed.LastStartedUtc).IsNull();
+            await Assert.That(model.DirectSeed.LastFinishedUtc).IsNull();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_UnsetTimestampsStayNullAndExclusionsAreSorted()
     {
         var exclusions = new InMemorySeedExclusionRepository();
-        await exclusions.RecordDocumentTooLargeAsync("zeta", ["zeta"], 1, TestContext.Current.CancellationToken);
-        await exclusions.RecordDocumentTooLargeAsync("alpha", ["alpha"], 1, TestContext.Current.CancellationToken);
+        await exclusions.RecordDocumentTooLargeAsync("zeta", ["zeta"], 1, TestContext.Current!.Execution.CancellationToken);
+        await exclusions.RecordDocumentTooLargeAsync("alpha", ["alpha"], 1, TestContext.Current!.Execution.CancellationToken);
 
         var service = CreateService(IndexWithPackages(), exclusions: exclusions);
-        var model = await service.GetAsync(TestContext.Current.CancellationToken);
+        var model = await service.GetAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Null(model.IndexRefresh.LastStartedUtc);
-            Assert.Null(model.IndexRefresh.LastSucceededUtc);
-            Assert.Null(model.IndexRefresh.LastLoadedFromCacheUtc);
-            Assert.Null(model.Security.LastScanFinishedUtc);
-            Assert.Equal(["alpha", "zeta"], model.ExcludedPackageBaseNames);
-        });
+            await Assert.That(model.IndexRefresh.LastStartedUtc).IsNull();
+            await Assert.That(model.IndexRefresh.LastSucceededUtc).IsNull();
+            await Assert.That(model.IndexRefresh.LastLoadedFromCacheUtc).IsNull();
+            await Assert.That(model.Security.LastScanFinishedUtc).IsNull();
+            await Assert.That(model.ExcludedPackageBaseNames).IsEquivalentTo(["alpha", "zeta"], CollectionOrdering.Matching);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_CapsRenderedExclusionsButReportsTheTrueCount()
     {
         var exclusions = new InMemorySeedExclusionRepository();
         for (var i = 0; i < StatusDashboardService.ExclusionRenderCap + 5; i++)
-            await exclusions.RecordDocumentTooLargeAsync($"base-{i:D3}", [$"base-{i:D3}"], 1, TestContext.Current.CancellationToken);
+            await exclusions.RecordDocumentTooLargeAsync($"base-{i:D3}", [$"base-{i:D3}"], 1, TestContext.Current!.Execution.CancellationToken);
 
         var service = CreateService(IndexWithPackages(), exclusions: exclusions);
-        var model = await service.GetAsync(TestContext.Current.CancellationToken);
+        var model = await service.GetAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(StatusDashboardService.ExclusionRenderCap + 5, model.ExcludedPackageBases);
-            Assert.Equal(StatusDashboardService.ExclusionRenderCap, model.ExcludedPackageBaseNames.Count);
-            Assert.Equal("base-000", model.ExcludedPackageBaseNames[0]);
-        });
+            await Assert.That(model.ExcludedPackageBases).IsEqualTo(StatusDashboardService.ExclusionRenderCap + 5);
+            await Assert.That(model.ExcludedPackageBaseNames.Count).IsEqualTo(StatusDashboardService.ExclusionRenderCap);
+            await Assert.That(model.ExcludedPackageBaseNames[0]).IsEqualTo("base-000");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_CountsSeededPackagesWithoutEnumeratingNames()
     {
         var service = CreateService(IndexWithPackages(Meta("one")), packageService: new CountingPackageService(7));
 
-        var model = await service.GetAsync(TestContext.Current.CancellationToken);
+        var model = await service.GetAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(7, model.SeededPackages);
+        await Assert.That(model.SeededPackages).IsEqualTo(7);
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_CachesTheAssembledModelForRepeatedReads()
     {
         var counting = new CountingPackageService(3);
         var service = CreateService(IndexWithPackages(Meta("one")), packageService: counting);
 
-        var first = await service.GetAsync(TestContext.Current.CancellationToken);
-        var second = await service.GetAsync(TestContext.Current.CancellationToken);
+        var first = await service.GetAsync(TestContext.Current!.Execution.CancellationToken);
+        var second = await service.GetAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.True(ReferenceEquals(first, second));
-            Assert.Equal(1, counting.CountCalls);
-            Assert.Equal(first.AssembledUtc, second.AssembledUtc);
-        });
+            await Assert.That(ReferenceEquals(first, second)).IsTrue();
+            await Assert.That(counting.CountCalls).IsEqualTo(1);
+            await Assert.That(second.AssembledUtc).IsEqualTo(first.AssembledUtc);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_RebuildsAfterTheConfiguredTtlElapses()
     {
         var counting = new CountingPackageService(3);
@@ -200,42 +200,42 @@ public class StatusDashboardServiceTests
             packageService: counting,
             caching: new CachingOptions { DashboardTtlSeconds = 1 });
 
-        var first = await service.GetAsync(TestContext.Current.CancellationToken);
-        var second = await service.GetAsync(TestContext.Current.CancellationToken);
+        var first = await service.GetAsync(TestContext.Current!.Execution.CancellationToken);
+        var second = await service.GetAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.True(ReferenceEquals(first, second));
-            Assert.Equal(1, counting.CountCalls);
-        });
+            await Assert.That(ReferenceEquals(first, second)).IsTrue();
+            await Assert.That(counting.CountCalls).IsEqualTo(1);
+        }
 
-        await Task.Delay(TimeSpan.FromMilliseconds(1500), TestContext.Current.CancellationToken);
+        await Task.Delay(TimeSpan.FromMilliseconds(1500), TestContext.Current!.Execution.CancellationToken);
 
-        var third = await service.GetAsync(TestContext.Current.CancellationToken);
+        var third = await service.GetAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(2, counting.CountCalls);
-            Assert.NotEqual(second.AssembledUtc, third.AssembledUtc);
-        });
+            await Assert.That(counting.CountCalls).IsEqualTo(2);
+            await Assert.That(third.AssembledUtc).IsNotEqualTo(second.AssembledUtc);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_PropagatesCancellation()
     {
         var service = CreateService(IndexWithPackages(Meta("one")));
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => service.GetAsync(cts.Token));
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => service.GetAsync(cts.Token));
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_PropagatesRepositoryFailures()
     {
         var service = CreateService(IndexWithPackages(), packageService: new ThrowingPackageService());
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.GetAsync(TestContext.Current.CancellationToken));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => service.GetAsync(TestContext.Current!.Execution.CancellationToken));
     }
 
     private sealed class CountingPackageService(int seededCount) : IPackageService

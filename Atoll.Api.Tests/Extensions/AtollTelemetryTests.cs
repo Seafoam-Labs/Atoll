@@ -11,7 +11,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Resources;
-using Xunit;
 
 namespace Atoll.Api.Tests.Extensions;
 
@@ -19,24 +18,24 @@ public class AtollTelemetryTests
 {
     private const string CircuitSource = "Microsoft.AspNetCore.Components.Server.Circuits";
 
-    [Fact]
-    public void ConfigureAtollResource_UsesFixedIdentityWithoutInstanceId()
+    [Test]
+    public async Task ConfigureAtollResource_UsesFixedIdentityWithoutInstanceId()
     {
         var resource = ServiceCollectionExtensions.ConfigureAtollResource(ResourceBuilder.CreateEmpty()).Build();
         var attributes = resource.Attributes.ToDictionary(
             attribute => attribute.Key, attribute => attribute.Value, StringComparer.Ordinal);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("atoll-api", attributes["service.name"]);
-            Assert.Equal("atoll", attributes["service.namespace"]);
-            Assert.Equal("production", attributes["deployment.environment.name"]);
-            Assert.False(attributes.ContainsKey("service.instance.id"));
-        });
+            await Assert.That(attributes["service.name"]).IsEqualTo("atoll-api");
+            await Assert.That(attributes["service.namespace"]).IsEqualTo("atoll");
+            await Assert.That(attributes["deployment.environment.name"]).IsEqualTo("production");
+            await Assert.That(attributes.ContainsKey("service.instance.id")).IsFalse();
+        }
     }
 
-    [Fact]
-    public void CircuitSpanNameProcessor_RenamesCircuitSpansAndLeavesOtherSpansAlone()
+    [Test]
+    public async Task CircuitSpanNameProcessor_RenamesCircuitSpansAndLeavesOtherSpansAlone()
     {
         using var listener = new ActivityListener
         {
@@ -53,23 +52,23 @@ public class AtollTelemetryTests
         using var route = circuitSource.StartActivity("RouteChange");
         using var other = otherSource.StartActivity("Circuit 0123456789");
 
-        Assert.NotNull(circuit);
-        Assert.NotNull(route);
-        Assert.NotNull(other);
+        await Assert.That(circuit).IsNotNull();
+        await Assert.That(route).IsNotNull();
+        await Assert.That(other).IsNotNull();
 
         processor.OnEnd(circuit);
         processor.OnEnd(route);
         processor.OnEnd(other);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("Circuit", circuit.DisplayName);
-            Assert.Equal("RouteChange", route.DisplayName);
-            Assert.Equal("Circuit 0123456789", other.DisplayName);
-        });
+            await Assert.That(circuit.DisplayName).IsEqualTo("Circuit");
+            await Assert.That(route.DisplayName).IsEqualTo("RouteChange");
+            await Assert.That(other.DisplayName).IsEqualTo("Circuit 0123456789");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task HeartbeatAge_UsesInjectedClockAndResetsOnBeat()
     {
         var time = new ManualTime();
@@ -78,18 +77,18 @@ public class AtollTelemetryTests
         var metrics = factory.Services.GetRequiredService<AtollMetrics>();
 
         time.Advance(TimeSpan.FromSeconds(35));
-        Assert.InRange(await ReadHeartbeatAgeAsync(client), 34.99, 35.01);
+        await Assert.That(await ReadHeartbeatAgeAsync(client)).IsBetween(34.99,35.01);
 
         metrics.Beat();
-        Assert.InRange(await ReadHeartbeatAgeAsync(client), 0, 0.01);
+        await Assert.That(await ReadHeartbeatAgeAsync(client)).IsBetween(0,0.01);
 
         time.Advance(TimeSpan.FromSeconds(5));
-        Assert.InRange(await ReadHeartbeatAgeAsync(client), 4.99, 5.01);
+        await Assert.That(await ReadHeartbeatAgeAsync(client)).IsBetween(4.99,5.01);
     }
 
     private static async Task<double> ReadHeartbeatAgeAsync(HttpClient client)
     {
-        var body = await client.GetStringAsync("/metrics", TestContext.Current.CancellationToken);
+        var body = await client.GetStringAsync("/metrics", TestContext.Current!.Execution.CancellationToken);
         var line = body.Split('\n')
             .Single(candidate => candidate.StartsWith("atoll_process_heartbeat_age_seconds{", StringComparison.Ordinal));
         var value = line[(line.LastIndexOf(' ', StringComparison.Ordinal) + 1)..];

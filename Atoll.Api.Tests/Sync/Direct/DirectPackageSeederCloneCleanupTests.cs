@@ -1,3 +1,4 @@
+using System.IO;
 using Atoll.Api.Services.Security;
 using Atoll.Api.Services.Git;
 using Atoll.Api.Services.Packages;
@@ -7,7 +8,6 @@ using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit;
 
 namespace Atoll.Api.Tests.Sync.Direct;
 
@@ -16,21 +16,17 @@ namespace Atoll.Api.Tests.Sync.Direct;
 ///     under the system temp path must be removed on failure as well as success. The failed-clone
 ///     path is exercised with a package name that cannot exist upstream.
 /// </summary>
-[Trait("Category", "RequiresGit")]
-public sealed class DirectPackageSeederCloneCleanupTests : IAsyncLifetime
+[Property("Category", "RequiresGit")]
+public sealed class DirectPackageSeederCloneCleanupTests
 {
-    public async ValueTask InitializeAsync()
+    [Before(Test)]
+    public async Task InitializeAsync()
     {
-        var (exitCode, _) = await GitClient.TryExecuteAsync(["--version"], CancellationToken.None);
-        Assert.SkipUnless(exitCode == 0, "git binary is required for these tests");
+        if (!await GitTestAvailability.IsAvailableAsync())
+            Skip.Test("git binary is required for these tests");
     }
 
-    public ValueTask DisposeAsync()
-    {
-        return ValueTask.CompletedTask;
-    }
-
-    [Fact]
+    [Test]
     public async Task SeedAsync_FailedClone_RemovesTemporaryDirectoryAndPersistsNothing()
     {
         var repo = new InMemoryPackageRepository();
@@ -51,14 +47,14 @@ public sealed class DirectPackageSeederCloneCleanupTests : IAsyncLifetime
         var pattern = "atoll-cleanup probe *";
         var before = Directory.EnumerateDirectories(Path.GetTempPath(), pattern).ToHashSet(StringComparer.Ordinal);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(async () => await seeder.SeedAsync(probe, TestContext.Current.CancellationToken));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await seeder.SeedAsync(probe, TestContext.Current!.Execution.CancellationToken));
 
         var after = Directory.EnumerateDirectories(Path.GetTempPath(), pattern).ToHashSet(StringComparer.Ordinal);
-        var packagePersisted = await repo.ExistsAsync(probe, TestContext.Current.CancellationToken);
-        Assert.Multiple(() =>
+        var packagePersisted = await repo.ExistsAsync(probe, TestContext.Current!.Execution.CancellationToken);
+        using (Assert.Multiple())
         {
-            Assert.Empty(after.Except(before, StringComparer.Ordinal));
-            Assert.False(packagePersisted, "a failed seed must not persist the package");
-        });
+            await Assert.That(after.Except(before, StringComparer.Ordinal)).IsEmpty();
+            await Assert.That(packagePersisted).IsFalse().Because("a failed seed must not persist the package");
+        }
     }
 }

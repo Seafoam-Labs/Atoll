@@ -1,3 +1,4 @@
+using System.IO;
 using System.Globalization;
 using Atoll.Api.Services.Catalog.Indexing;
 using Atoll.Api.Services.Packages;
@@ -8,13 +9,13 @@ using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit;
 using Atoll.Api.Services.Packages.Persistence;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Packages.Git;
 
-[Trait("Category", "RequiresGit")]
-public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
+[Property("Category", "RequiresGit")]
+public sealed class GitRepositoryMaterializationTests
 {
     private static readonly IReadOnlyDictionary<string, byte[]> SampleFiles =
         new Dictionary<string, string>(StringComparer.Ordinal)
@@ -25,12 +26,6 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
 
     private static readonly DateTimeOffset T0 = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset T1 = new(2026, 1, 2, 0, 0, 0, TimeSpan.Zero);
-
-    private static async Task<bool> GitIsAvailableAsync()
-    {
-        var (exitCode, _) = await GitClient.TryExecuteAsync(["--version"], CancellationToken.None);
-        return exitCode == 0;
-    }
 
     private static string CreateTempReposRoot()
     {
@@ -54,17 +49,14 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         return (new PackageService(repo, options, security, new PkgBuildSecurityScanner(), cache, TestHybridCache.New(), new PackageIndexStore()), cache, security, reposRoot);
     }
 
-    public async ValueTask InitializeAsync()
+    [Before(Test)]
+    public async Task InitializeAsync()
     {
-        Assert.SkipUnless(await GitIsAvailableAsync(), "git binary is required for these tests");
+        if (!await GitTestAvailability.IsAvailableAsync())
+            Skip.Test("git binary is required for these tests");
     }
 
-    public ValueTask DisposeAsync()
-    {
-        return ValueTask.CompletedTask;
-    }
-
-    [Fact]
+    [Test]
     public async Task EnsureRepositoryAsync_CreatesBareRepoWithMainBranch()
     {
         var (service, cache, security, reposRoot) = CreateService();
@@ -72,16 +64,15 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         {
             await service.SeedFilesAsync("shelly", SampleFiles);
             await security.MarkHeadVerifiedAsync("shelly");
-            await cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken);
+            await cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken);
 
-            var gitDir = cache.GetRepositoryPath("shelly");
-            Assert.True(Directory.Exists(gitDir));
-            Assert.Equal("ref: refs/heads/main",
-                (await File.ReadAllTextAsync(Path.Combine(gitDir, "HEAD"), TestContext.Current.CancellationToken)).Trim());
+            var gitDir = cache.GetRepositoryPath("shelly")!;
+            await Assert.That(Directory.Exists(gitDir)).IsTrue();
+            await Assert.That((await File.ReadAllTextAsync(Path.Combine(gitDir, "HEAD"), TestContext.Current!.Execution.CancellationToken)).Trim()).IsEqualTo("ref: refs/heads/main");
 
             string[] args = ["rev-parse", "refs/heads/main"];
             var refSha = (await GitClient.ExecuteAsync(gitDir, args, null, null, CancellationToken.None)).Trim();
-            Assert.Equal(40, refSha.Length);
+            await Assert.That(refSha.Length).IsEqualTo(40);
         }
         finally
         {
@@ -89,7 +80,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task EnsureRepositoryAsync_UnchangedHead_DoesNotRewriteMarker()
     {
         var (service, cache, security, reposRoot) = CreateService();
@@ -97,16 +88,16 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         {
             await service.SeedFilesAsync("shelly", SampleFiles);
             await security.MarkHeadVerifiedAsync("shelly");
-            await cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken);
+            await cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken);
             var gitDir = cache.GetRepositoryPath("shelly")!;
             var marker = Path.Combine(gitDir, ".atoll-head");
             var firstMarkerWrite = File.GetLastWriteTimeUtc(marker);
 
-            await Task.Delay(50, TestContext.Current.CancellationToken);
-            await cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken);
+            await Task.Delay(50, TestContext.Current!.Execution.CancellationToken);
+            await cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken);
 
             var secondMarkerWrite = File.GetLastWriteTimeUtc(marker);
-            Assert.Equal(firstMarkerWrite, secondMarkerWrite);
+            await Assert.That(secondMarkerWrite).IsEqualTo(firstMarkerWrite);
         }
         finally
         {
@@ -114,7 +105,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task EnsureRepositoryAsync_SeededPackage_ProducesCloneableRepoWithExpectedFiles()
     {
         var (service, cache, security, reposRoot) = CreateService();
@@ -124,7 +115,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         {
             await service.SeedFilesAsync("shelly", SampleFiles);
             await security.MarkHeadVerifiedAsync("shelly");
-            await cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken);
+            await cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken);
             var gitDir = cache.GetRepositoryPath("shelly")!;
 
             string[] args = ["clone", "--quiet", gitDir, cloneDir];
@@ -133,13 +124,13 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
             foreach (var (name, content) in SampleFiles)
             {
                 var fullPath = Path.Combine(cloneDir, name);
-                Assert.True(File.Exists(fullPath), $"missing {name}");
-                Assert.Equal(content, await File.ReadAllBytesAsync(fullPath, TestContext.Current.CancellationToken));
+                await Assert.That(File.Exists(fullPath)).IsTrue().Because($"missing {name}");
+                await Assert.That(await File.ReadAllBytesAsync(fullPath, TestContext.Current!.Execution.CancellationToken)).IsEquivalentTo(content, CollectionOrdering.Matching);
             }
 
             string[] args1 = ["rev-list", "--count", "HEAD"];
             var logCount = (await GitClient.ExecuteAsync(cloneDir, args1, null, null, CancellationToken.None)).Trim();
-            Assert.Equal("1", logCount);
+            await Assert.That(logCount).IsEqualTo("1");
         }
         finally
         {
@@ -148,7 +139,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task EnsureRepositoryAsync_BinaryFile_ClonesByteExact()
     {
         var (service, cache, security, reposRoot) = CreateService();
@@ -164,21 +155,21 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
 
             await service.SeedFilesAsync("shelly", files);
             await security.MarkHeadVerifiedAsync("shelly");
-            await cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken);
+            await cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken);
 
             var gitDir = cache.GetRepositoryPath("shelly")!;
             string[] args = ["clone", "--quiet", gitDir, cloneDir];
             await GitClient.ExecuteAsync(Directory.GetCurrentDirectory(), args, null, null, CancellationToken.None);
 
-            var cloned = await File.ReadAllBytesAsync(Path.Combine(cloneDir, "icon64.png"), TestContext.Current.CancellationToken);
+            var cloned = await File.ReadAllBytesAsync(Path.Combine(cloneDir, "icon64.png"), TestContext.Current!.Execution.CancellationToken);
             var blobSize = (await GitClient.ExecuteAsync(gitDir, ["cat-file", "-s", "main:icon64.png"], null, null,
                 CancellationToken.None)).Trim();
 
-            Assert.Multiple(() =>
+            using (Assert.Multiple())
             {
-                Assert.Equal(png, cloned);
-                Assert.Equal(png.Length.ToString(CultureInfo.InvariantCulture), blobSize);
-            });
+                await Assert.That(cloned).IsEquivalentTo(png, CollectionOrdering.Matching);
+                await Assert.That(blobSize).IsEqualTo(png.Length.ToString(CultureInfo.InvariantCulture));
+            }
         }
         finally
         {
@@ -187,7 +178,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task EnsureRepositoryAsync_ExecBit_RequiresRawShebang()
     {
         var (service, cache, security, reposRoot) = CreateService();
@@ -202,17 +193,17 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
 
             await service.SeedFilesAsync("shelly", files);
             await security.MarkHeadVerifiedAsync("shelly");
-            await cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken);
+            await cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken);
 
             var gitDir = cache.GetRepositoryPath("shelly")!;
             var tree = await GitClient.ExecuteAsync(gitDir, ["ls-tree", "main"], null, null, CancellationToken.None);
 
-            Assert.Multiple(() =>
+            using (Assert.Multiple())
             {
-                Assert.Contains("100755 blob", Line(tree, "script"), StringComparison.Ordinal);
-                Assert.Contains("100644 blob", Line(tree, "bom-script"), StringComparison.Ordinal);
-                Assert.Contains("100755 blob", Line(tree, "helper.sh"), StringComparison.Ordinal);
-            });
+                await Assert.That(Line(tree, "script")).Contains("100755 blob");
+                await Assert.That(Line(tree, "bom-script")).Contains("100644 blob");
+                await Assert.That(Line(tree, "helper.sh")).Contains("100755 blob");
+            }
         }
         finally
         {
@@ -226,13 +217,13 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
             .Single(line => line.EndsWith("\t" + name, StringComparison.Ordinal));
     }
 
-    [Fact]
+    [Test]
     public async Task EnsureRepositoryAsync_UnknownPackage_ReturnsSilently()
     {
         var (_, cache, _, reposRoot) = CreateService();
         try
         {
-            await cache.EnsureRepositoryAsync("does-not-exist", TestContext.Current.CancellationToken);
+            await cache.EnsureRepositoryAsync("does-not-exist", TestContext.Current!.Execution.CancellationToken);
         }
         finally
         {
@@ -240,7 +231,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task EnsureRepositoryAsync_SeededPackage_PacksObjectStore()
     {
         var (service, cache, security, reposRoot) = CreateService();
@@ -248,17 +239,17 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         {
             await service.SeedFilesAsync("shelly", SampleFiles);
             await security.MarkHeadVerifiedAsync("shelly");
-            await cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken);
+            await cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken);
 
             var gitDir = cache.GetRepositoryPath("shelly")!;
             var packDir = Path.Combine(gitDir, "objects", "pack");
 
-            Assert.Multiple(() =>
+            using (Assert.Multiple())
             {
-                Assert.Single(Directory.GetFiles(packDir, "*.pack"));
-                Assert.Single(Directory.GetFiles(packDir, "*.bitmap"));
-                Assert.Empty(LooseObjectDirectories(gitDir));
-            });
+                await Assert.That(Directory.GetFiles(packDir, "*.pack")).HasSingleItem();
+                await Assert.That(Directory.GetFiles(packDir, "*.bitmap")).HasSingleItem();
+                await Assert.That(LooseObjectDirectories(gitDir)).IsEmpty();
+            }
         }
         finally
         {
@@ -266,7 +257,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task EnsureRepositoryAsync_AfterRevisionAppend_KeepsSinglePackfile()
     {
         var (service, cache, security, reposRoot) = CreateService();
@@ -274,7 +265,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         {
             await service.SeedFilesAsync("shelly", SampleFiles);
             await security.MarkHeadVerifiedAsync("shelly");
-            await cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken);
+            await cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken);
 
             // A revision append changes the marker, so the next request re-materializes the
             // whole chain over an already-packed object store.
@@ -283,23 +274,23 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
                 ["PKGBUILD"] = "pkgname=shelly\npkgver=2.0\n",
                 [".SRCINFO"] = "pkgname = shelly\n"
             }.AsByteFiles();
-            Assert.True(await service.AppendRevisionFromUpstreamAsync("shelly", revision2, TestContext.Current.CancellationToken));
+            await Assert.That(await service.AppendRevisionFromUpstreamAsync("shelly", revision2, TestContext.Current!.Execution.CancellationToken)).IsTrue();
             await security.MarkHeadVerifiedAsync("shelly");
 
-            await cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken);
+            await cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken);
 
             var gitDir = cache.GetRepositoryPath("shelly")!;
             var packDir = Path.Combine(gitDir, "objects", "pack");
             var commits = (await GitClient.ExecuteAsync(gitDir, ["rev-list", "--count", "main"], null, null,
                 CancellationToken.None)).Trim();
 
-            Assert.Multiple(() =>
+            using (Assert.Multiple())
             {
-                Assert.Equal("2", commits);
-                Assert.Single(Directory.GetFiles(packDir, "*.pack"));
-                Assert.Single(Directory.GetFiles(packDir, "*.bitmap"));
-                Assert.Empty(LooseObjectDirectories(gitDir));
-            });
+                await Assert.That(commits).IsEqualTo("2");
+                await Assert.That(Directory.GetFiles(packDir, "*.pack")).HasSingleItem();
+                await Assert.That(Directory.GetFiles(packDir, "*.bitmap")).HasSingleItem();
+                await Assert.That(LooseObjectDirectories(gitDir)).IsEmpty();
+            }
         }
         finally
         {
@@ -307,7 +298,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task EnsureRepositoryAsync_UnsetRepositoriesPath_ReturnsSilently()
     {
         var repo = new InMemoryPackageRepository();
@@ -322,11 +313,11 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
 
         await service.SeedFilesAsync("shelly", SampleFiles);
 
-        await cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken);
-        Assert.Null(cache.GetRepositoryPath("shelly"));
+        await cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(cache.GetRepositoryPath("shelly")).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task EnsureRepositoryAsync_FlaggedHeadRevision_ExcludesUntilRescanned()
     {
         var (service, cache, security, reposRoot) = CreateService();
@@ -343,31 +334,31 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
                 ["PKGBUILD"] = "pkgname=shelly\npkgver=2.0\nsource=(\"https://example.com/install.sh\")\n",
                 [".SRCINFO"] = "pkgname = shelly\n"
             }.AsByteFiles();
-            Assert.True(await service.AppendRevisionFromUpstreamAsync("shelly", revision2, TestContext.Current.CancellationToken));
+            await Assert.That(await service.AppendRevisionFromUpstreamAsync("shelly", revision2, TestContext.Current!.Execution.CancellationToken)).IsTrue();
             var flaggedRevision = await security.CompleteScanAsync("shelly", SecurityStatus.Flagged,
                 new SecurityFinding("network-download", FindingSeverity.Critical, "test", "curl | sh", "PKGBUILD"));
 
-            await cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken);
+            await cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken);
             var (commits, pkgbuild) = await CloneAndInspectAsync(cache, "shelly", cloneDir);
-            Assert.Multiple(() =>
+            using (Assert.Multiple())
             {
-                Assert.Equal(1, commits);
-                Assert.Contains("pkgver=1.0", pkgbuild, StringComparison.Ordinal);
-            });
+                await Assert.That(commits).IsEqualTo(1);
+                await Assert.That(pkgbuild).Contains("pkgver=1.0");
+            }
 
             // Rescan the flagged head to Verified; the marker must change and the lazy
             // rebuild must restore the revision to the cloneable history.
-            await security.MarkPendingAsync("shelly", flaggedRevision, true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current.CancellationToken);
+            await security.MarkPendingAsync("shelly", flaggedRevision, true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current!.Execution.CancellationToken);
             await security.MarkHeadVerifiedAsync("shelly");
 
-            await cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken);
+            await cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken);
             TryCleanup(cloneDir);
             (commits, pkgbuild) = await CloneAndInspectAsync(cache, "shelly", cloneDir);
-            Assert.Multiple(() =>
+            using (Assert.Multiple())
             {
-                Assert.Equal(2, commits);
-                Assert.Contains("pkgver=2.0", pkgbuild, StringComparison.Ordinal);
-            });
+                await Assert.That(commits).IsEqualTo(2);
+                await Assert.That(pkgbuild).Contains("pkgver=2.0");
+            }
         }
         finally
         {
@@ -376,7 +367,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task EnsureRepositoryAsync_FlaggedAncestor_ExcludesFromHistory()
     {
         var (service, cache, security, reposRoot) = CreateService();
@@ -394,16 +385,16 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
                 ["PKGBUILD"] = "pkgname=shelly\npkgver=2.0\n",
                 [".SRCINFO"] = "pkgname = shelly\n"
             }.AsByteFiles();
-            Assert.True(await service.AppendRevisionFromUpstreamAsync("shelly", revision2, TestContext.Current.CancellationToken));
+            await Assert.That(await service.AppendRevisionFromUpstreamAsync("shelly", revision2, TestContext.Current!.Execution.CancellationToken)).IsTrue();
             await security.MarkHeadVerifiedAsync("shelly");
 
-            await cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken);
+            await cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken);
             var (commits, pkgbuild) = await CloneAndInspectAsync(cache, "shelly", cloneDir);
-            Assert.Multiple(() =>
+            using (Assert.Multiple())
             {
-                Assert.Equal(1, commits);
-                Assert.Contains("pkgver=2.0", pkgbuild, StringComparison.Ordinal);
-            });
+                await Assert.That(commits).IsEqualTo(1);
+                await Assert.That(pkgbuild).Contains("pkgver=2.0");
+            }
         }
         finally
         {
@@ -412,7 +403,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task EnsureRepositoryAsync_RacingDelete_DoesNotResurrectRepository()
     {
         var (service, cache, security, reposRoot) = CreateService();
@@ -429,14 +420,12 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
                 // while holding it, so a late materializer must re-read a missing head and
                 // bail instead of rebuilding the directory after the delete committed.
                 await Task.WhenAll(
-                    cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken),
-                    cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken),
-                    service.DeleteAsync("shelly", TestContext.Current.CancellationToken));
+                    cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken),
+                    cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken),
+                    service.DeleteAsync("shelly", TestContext.Current!.Execution.CancellationToken));
 
-                Assert.False(Directory.Exists(repoDir),
-                    $"iteration {i}: the deleted repository must not be resurrected");
-                Assert.False(await service.ExistsAsync("shelly", TestContext.Current.CancellationToken),
-                    $"iteration {i}: the package document must be gone");
+                await Assert.That(Directory.Exists(repoDir)).IsFalse().Because($"iteration {i}: the deleted repository must not be resurrected");
+                await Assert.That(await service.ExistsAsync("shelly", TestContext.Current!.Execution.CancellationToken)).IsFalse().Because($"iteration {i}: the package document must be gone");
             }
         }
         finally
@@ -488,7 +477,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task EnsureRepositoryAsync_MissingRevisionContent_MaterializesRemainingHistoryWithoutMarker()
     {
         var repo = new InMemoryPackageRepository();
@@ -521,7 +510,7 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
                     {
                         ["PKGBUILD"] = PackageFileFactory.FromText("pkgname=pkg\npkgver=1.0\n", hash: "unused", size: 0)
                     }
-                }, TestContext.Current.CancellationToken);
+                }, TestContext.Current!.Execution.CancellationToken);
             await repo.AppendRevisionAsync("pkg", new PackageRevisionContentDocument
             {
                 Id = PackageSchema.RevisionDocumentId("pkg", "rev-2"),
@@ -532,27 +521,26 @@ public sealed class GitRepositoryMaterializationTests : IAsyncLifetime
                 {
                     ["PKGBUILD"] = PackageFileFactory.FromText("pkgname=pkg\npkgver=2.0\n", hash: "unused", size: 0)
                 }
-            }, 10, TestContext.Current.CancellationToken);
+            }, 10, TestContext.Current!.Execution.CancellationToken);
 
-            await security.MarkPendingAsync("pkg", "rev-1", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current.CancellationToken);
+            await security.MarkPendingAsync("pkg", "rev-1", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current!.Execution.CancellationToken);
             await security.CompleteScanAsync("pkg", SecurityStatus.Verified);
-            await security.MarkPendingAsync("pkg", "rev-2", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current.CancellationToken);
+            await security.MarkPendingAsync("pkg", "rev-2", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current!.Execution.CancellationToken);
             await security.CompleteScanAsync("pkg", SecurityStatus.Verified);
 
-            await cache.EnsureRepositoryAsync("pkg", TestContext.Current.CancellationToken);
+            await cache.EnsureRepositoryAsync("pkg", TestContext.Current!.Execution.CancellationToken);
 
             var gitDir = cache.GetRepositoryPath("pkg")!;
             var ct = CancellationToken.None;
             var count = (await GitClient.ExecuteAsync(gitDir, ["rev-list", "--count", "main"], null, null, ct)).Trim();
             var pkgbuild = await GitClient.ExecuteAsync(gitDir, ["show", "main:PKGBUILD"], null, null, ct);
 
-            Assert.Multiple(() =>
+            using (Assert.Multiple())
             {
-                Assert.Equal("1", count);
-                Assert.Equal("pkgname=pkg\npkgver=2.0\n", pkgbuild);
-                Assert.False(File.Exists(Path.Combine(gitDir, ".atoll-head")),
-                    "an incomplete materialization must not write the marker, so the next request retries");
-            });
+                await Assert.That(count).IsEqualTo("1");
+                await Assert.That(pkgbuild).IsEqualTo("pkgname=pkg\npkgver=2.0\n");
+                await Assert.That(File.Exists(Path.Combine(gitDir, ".atoll-head"))).IsFalse().Because("an incomplete materialization must not write the marker, so the next request retries");
+            }
         }
         finally
         {

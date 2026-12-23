@@ -1,10 +1,10 @@
+using System.IO;
 using Atoll.Api.Services.Git;
 using Atoll.Api.Services.Security;
 using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit;
 using Atoll.Api.Services.Packages.Persistence;
 
 namespace Atoll.Api.Tests.Packages.Git;
@@ -15,8 +15,8 @@ namespace Atoll.Api.Tests.Packages.Git;
 ///     mirror's public namespace and cannot silently change. Inputs are fully deterministic
 ///     (fixed dates, authors, messages, and file content), so every SHA below is reproducible.
 /// </summary>
-[Trait("Category", "RequiresGit")]
-public sealed class GitCommitFixtureTests : IAsyncLifetime
+[Property("Category", "RequiresGit")]
+public sealed class GitCommitFixtureTests
 {
     private const string Commit1 = "0107149ed7eec5896f1d8e7f35ed86d88f31afe0";
     private const string Commit2 = "e515ecb3c26595938848ce18f710742c0a288395";
@@ -44,23 +44,14 @@ public sealed class GitCommitFixtureTests : IAsyncLifetime
             ["notes.txt"] = "#!/usr/bin/env cat\njust text\n"
         };
 
-    private static async Task<bool> GitIsAvailableAsync()
+    [Before(Test)]
+    public async Task InitializeAsync()
     {
-        var (exitCode, _) = await GitClient.TryExecuteAsync(["--version"], CancellationToken.None);
-        return exitCode == 0;
+        if (!await GitTestAvailability.IsAvailableAsync())
+            Skip.Test("git binary is required for these tests");
     }
 
-    public async ValueTask InitializeAsync()
-    {
-        Assert.SkipUnless(await GitIsAvailableAsync(), "git binary is required for these tests");
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        return ValueTask.CompletedTask;
-    }
-
-    [Fact]
+    [Test]
     public async Task EnsureRepositoryAsync_FixedRevisionHistory_ProducesPinnedGitObjects()
     {
         var reposRoot = Path.Combine(Path.GetTempPath(), $"atoll-fixture-{Guid.NewGuid():N}");
@@ -77,7 +68,7 @@ public sealed class GitCommitFixtureTests : IAsyncLifetime
             var cache = new GitRepositoryCache(repo, security, options, NullLogger<GitRepositoryCache>.Instance);
 
             await InsertVerifiedHistoryAsync(repo, security);
-            await cache.EnsureRepositoryAsync("fixture", TestContext.Current.CancellationToken);
+            await cache.EnsureRepositoryAsync("fixture", TestContext.Current!.Execution.CancellationToken);
 
             var gitDir = cache.GetRepositoryPath("fixture")!;
             var ct = CancellationToken.None;
@@ -90,30 +81,28 @@ public sealed class GitCommitFixtureTests : IAsyncLifetime
             var treeLines = (await GitClient.ExecuteAsync(gitDir, ["ls-tree", "main"], null, null, ct))
                 .Trim().Split('\n');
 
-            Assert.Multiple(() =>
+            using (Assert.Multiple())
             {
-                Assert.Equal(2, commits.Length);
-                Assert.Equal(Commit2, mainRef);
+                await Assert.That(commits.Length).IsEqualTo(2);
+                await Assert.That(mainRef).IsEqualTo(Commit2);
 
                 // Newest first: the head revision's commit, then its parent.
-                Assert.Equal(Commit2, commits[0]);
-                Assert.Equal(Commit1, commits[1]);
+                await Assert.That(commits[0]).IsEqualTo(Commit2);
+                await Assert.That(commits[1]).IsEqualTo(Commit1);
 
                 // Author identities retain their revision author after removing characters that
                 // are invalid in a Git ident. The same sanitized value forms the local email.
-                Assert.Equal(Commit2 + "|aur|aur@atoll.local"
-                                      + "|1767355200|atoll|atoll@local|1767355200|refresh from AUR",
-                    logLines[0]);
-                Assert.Equal(Commit1 + "|weird authorx|weird authorx@atoll.local"
-                                      + "|1767268800|atoll|atoll@local|1767268800|seed from AUR",
-                    logLines[1]);
+                await Assert.That(logLines[0]).IsEqualTo(Commit2 + "|aur|aur@atoll.local"
+                                      + "|1767355200|atoll|atoll@local|1767355200|refresh from AUR");
+                await Assert.That(logLines[1]).IsEqualTo(Commit1 + "|weird authorx|weird authorx@atoll.local"
+                                      + "|1767268800|atoll|atoll@local|1767268800|seed from AUR");
 
                 // install.sh is executable by extension; notes.txt by its #! content; the rest 100644.
-                Assert.Equal("100644 blob 9bb14277bc9d9e1c6bed4fe509eecace187af584\tPKGBUILD", treeLines[0]);
-                Assert.Equal("100644 blob 3c7fb5362a50d005e270ecb67a36a05809ba19f2\tREADME.md", treeLines[1]);
-                Assert.Equal("100755 blob e6fe4f7638418d346bbad69e6226fc026b4ef592\tinstall.sh", treeLines[2]);
-                Assert.Equal("100755 blob 0a7e17b41502f961195e1a29eee9150baaf209d2\tnotes.txt", treeLines[3]);
-            });
+                await Assert.That(treeLines[0]).IsEqualTo("100644 blob 9bb14277bc9d9e1c6bed4fe509eecace187af584\tPKGBUILD");
+                await Assert.That(treeLines[1]).IsEqualTo("100644 blob 3c7fb5362a50d005e270ecb67a36a05809ba19f2\tREADME.md");
+                await Assert.That(treeLines[2]).IsEqualTo("100755 blob e6fe4f7638418d346bbad69e6226fc026b4ef592\tinstall.sh");
+                await Assert.That(treeLines[3]).IsEqualTo("100755 blob 0a7e17b41502f961195e1a29eee9150baaf209d2\tnotes.txt");
+            }
         }
         finally
         {
@@ -144,12 +133,12 @@ public sealed class GitCommitFixtureTests : IAsyncLifetime
                     }
                 ]
             },
-            Content("rev-1", T1, WeirdAuthor, "seed from AUR", Rev1Files), TestContext.Current.CancellationToken);
+            Content("rev-1", T1, WeirdAuthor, "seed from AUR", Rev1Files), TestContext.Current!.Execution.CancellationToken);
 
         await repo.AppendRevisionAsync(
             "fixture",
             Content("rev-2", T2, "aur", "refresh from AUR", Rev2Files),
-            10, TestContext.Current.CancellationToken);
+            10, TestContext.Current!.Execution.CancellationToken);
 
         await security.ScanRevisionAsync("fixture", "rev-1", SecurityStatus.Verified);
         await security.ScanRevisionAsync("fixture", "rev-2", SecurityStatus.Verified);

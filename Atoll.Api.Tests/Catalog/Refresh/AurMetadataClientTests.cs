@@ -6,13 +6,12 @@ using System.Text.Json;
 using Atoll.Api.Services.Catalog.Refresh;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit;
 
 namespace Atoll.Api.Tests.Catalog.Refresh;
 
 public class AurMetadataClientTests
 {
-    [Fact]
+    [Test]
     public async Task FetchAsync_NotModifiedResponse_ReturnsNotModifiedResult()
     {
         var handler = new ControlHandler(_ => new HttpResponseMessage(HttpStatusCode.NotModified));
@@ -20,10 +19,10 @@ public class AurMetadataClientTests
 
         var result = await client.FetchAsync(null, null, CancellationToken.None);
 
-        Assert.IsType<AurMetadataResult.NotModified>(result, exactMatch: false);
+        await Assert.That(result).IsAssignableTo<AurMetadataResult.NotModified>();
     }
 
-    [Fact]
+    [Test]
     public async Task FetchAsync_OkResponse_ReturnsSnapshotWithPackagesAndValidators()
     {
         var etag = new EntityTagHeaderValue("\"v1\"");
@@ -34,16 +33,16 @@ public class AurMetadataClientTests
 
         var result = await client.FetchAsync(null, null, CancellationToken.None);
 
-        var snapshot = Assert.IsType<AurMetadataResult.Snapshot>(result, exactMatch: false);
-        Assert.Multiple(() =>
+        var snapshot = (await Assert.That(result).IsAssignableTo<AurMetadataResult.Snapshot>())!;
+        using (Assert.Multiple())
         {
-            Assert.Equivalent(new[] { "demo" }, snapshot.Packages.Select(p => p.Name), strict: true);
-            Assert.Equal(etag, snapshot.ETag);
-            Assert.Equal(lastModified, snapshot.LastModified);
-        });
+            await Assert.That(snapshot.Packages.Select(p => p.Name)).IsEquivalentTo(new[] { "demo" });
+            await Assert.That(snapshot.ETag).IsEqualTo(etag);
+            await Assert.That(snapshot.LastModified).IsEqualTo(lastModified);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task FetchAsync_RetainedValidators_SendsConditionalHeaders()
     {
         var etag = new EntityTagHeaderValue("\"v1\"");
@@ -53,14 +52,14 @@ public class AurMetadataClientTests
 
         await client.FetchAsync(etag, lastModified, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equivalent(new[] { etag.Tag }, handler.LastRequest!.Headers.IfNoneMatch.Select(t => t.Tag), strict: true);
-            Assert.Equal(lastModified, handler.LastRequest.Headers.IfModifiedSince);
-        });
+            await Assert.That(handler.LastRequest!.Headers.IfNoneMatch.Select(t => t.Tag)).IsEquivalentTo(new[] { etag.Tag });
+            await Assert.That(handler.LastRequest.Headers.IfModifiedSince).IsEqualTo(lastModified);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task FetchAsync_SendsIdentifyingUserAgent()
     {
         var handler = new ControlHandler(_ => new HttpResponseMessage(HttpStatusCode.NotModified));
@@ -69,11 +68,10 @@ public class AurMetadataClientTests
         await client.FetchAsync(null, null, CancellationToken.None);
 
         // Anubis rejects an empty User-Agent with an access-denied page, so the bot must name itself.
-        Assert.Equal("AtollBot/1.0 (+https://atoll.seafoam-labs.org/)",
-            handler.LastRequest!.Headers.UserAgent.ToString());
+        await Assert.That(handler.LastRequest!.Headers.UserAgent.ToString()).IsEqualTo("AtollBot/1.0 (+https://atoll.seafoam-labs.org/)");
     }
 
-    [Fact]
+    [Test]
     public async Task FetchAsync_AntiBotHtmlBody_ThrowsDescriptiveInvalidDataException()
     {
         var body = "<html>\n<head><title>Access Denied</title></head>\n<body>Access Denied</body>\n</html>";
@@ -83,18 +81,17 @@ public class AurMetadataClientTests
         });
         var client = Client(handler);
 
-        var exception = await Assert.ThrowsAsync<InvalidDataException>(
-            () => client.FetchAsync(null, null, CancellationToken.None));
+        var exception = (await Assert.ThrowsExactlyAsync<InvalidDataException>(() => client.FetchAsync(null, null, CancellationToken.None)))!;
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Contains("not gzip", exception.Message, StringComparison.Ordinal);
-            Assert.Contains("text/html", exception.Message, StringComparison.Ordinal);
-            Assert.Contains("Access Denied", exception.Message, StringComparison.Ordinal);
-        });
+            await Assert.That(exception.Message).Contains("not gzip");
+            await Assert.That(exception.Message).Contains("text/html");
+            await Assert.That(exception.Message).Contains("Access Denied");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task FetchAsync_EmptyBody_ThrowsDescriptiveInvalidDataException()
     {
         var handler = new ControlHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -103,15 +100,14 @@ public class AurMetadataClientTests
         });
         var client = Client(handler);
 
-        var exception = await Assert.ThrowsAsync<InvalidDataException>(
-            () => client.FetchAsync(null, null, CancellationToken.None));
+        var exception = (await Assert.ThrowsExactlyAsync<InvalidDataException>(() => client.FetchAsync(null, null, CancellationToken.None)))!;
 
-        Assert.Contains("not gzip", exception.Message, StringComparison.Ordinal);
+        await Assert.That(exception.Message).Contains("not gzip");
     }
 
-    [Theory]
-    [InlineData(1)]
-    [InlineData(200)] // a dump outgrowing the sniff probe, so bytes keep arriving after it
+    [Test]
+    [Arguments(1)]
+    [Arguments(200)] // a dump outgrowing the sniff probe, so bytes keep arriving after it
     public async Task FetchAsync_OneByteAtATimeTransport_ParsesSnapshot(int packageCount)
     {
         // Sniffing must hand the probe bytes back to the decompressor, however the transport
@@ -132,37 +128,37 @@ public class AurMetadataClientTests
 
         var result = await client.FetchAsync(null, null, CancellationToken.None);
 
-        var snapshot = Assert.IsType<AurMetadataResult.Snapshot>(result, exactMatch: false);
-        Assert.Equal($"p{packageCount}", snapshot.Packages[^1].Name);
-        Assert.Equal(etag, snapshot.ETag);
+        var snapshot = (await Assert.That(result).IsAssignableTo<AurMetadataResult.Snapshot>())!;
+        await Assert.That(snapshot.Packages[^1].Name).IsEqualTo($"p{packageCount}");
+        await Assert.That(snapshot.ETag).IsEqualTo(etag);
     }
 
-    [Fact]
+    [Test]
     public async Task FetchAsync_MalformedNonArrayDump_ThrowsJsonException()
     {
         var handler = new ControlHandler(_ => Ok("not-json", new EntityTagHeaderValue("\"v1\""), DateTimeOffset.UtcNow));
         var client = Client(handler);
 
-        await Assert.ThrowsAnyAsync<JsonException>(() => client.FetchAsync(null, null, CancellationToken.None));
+        await Assert.That(() => client.FetchAsync(null, null, CancellationToken.None)).Throws<JsonException>();
     }
 
-    [Fact]
+    [Test]
     public async Task FetchAsync_EmptyDump_ThrowsInvalidDataException()
     {
         var handler = new ControlHandler(_ => Ok("[]", new EntityTagHeaderValue("\"v1\""), DateTimeOffset.UtcNow));
         var client = Client(handler);
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.FetchAsync(null, null, CancellationToken.None));
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => client.FetchAsync(null, null, CancellationToken.None));
     }
 
-    [Fact]
+    [Test]
     public async Task FetchAsync_CancelledToken_ThrowsOperationCanceledException()
     {
         var handler = new CancellationHandler();
         var client = Client(handler);
         using var cts = new CancellationTokenSource(0);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.FetchAsync(null, null, cts.Token));
+        await Assert.That(() => client.FetchAsync(null, null, cts.Token)).Throws<OperationCanceledException>();
     }
 
     private static AurMetadataClient Client(HttpMessageHandler handler)

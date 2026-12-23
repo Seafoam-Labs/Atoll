@@ -1,9 +1,10 @@
+using System.IO;
 using System.Diagnostics;
 using System.Text;
 using Atoll.Api.Services.Sync.Direct;
 using Atoll.Api.Services.Sync.Mirror;
 using Microsoft.Extensions.Logging.Abstractions;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Sync.Mirror;
 
@@ -34,7 +35,7 @@ public sealed class AurMirrorGitIntegrationTests : IDisposable
         }
     }
 
-    [Fact]
+    [Test]
     public async Task FetchAsync_InitializedMirrorWithBranch_ListsFetchesAndReadsFiles()
     {
         CreateUpstreamWithBranch(
@@ -47,25 +48,25 @@ public sealed class AurMirrorGitIntegrationTests : IDisposable
         await mirror.EnsureInitializedAsync(CancellationToken.None);
 
         var branches = await mirror.ListBranchesAsync(CancellationToken.None);
-        Assert.Contains("alpha", branches);
+        await Assert.That(branches).Contains("alpha");
 
         var result = await mirror.FetchAsync(["alpha"], CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equivalent(new[] { "alpha" }, result.Succeeded, strict: true);
-            Assert.Empty(result.Failed);
-        });
+            await Assert.That(result.Succeeded).IsEquivalentTo(new[] { "alpha" });
+            await Assert.That(result.Failed).IsEmpty();
+        }
 
         var files = await mirror.ReadFilesAsync("alpha", CancellationToken.None);
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equivalent(new[] { "PKGBUILD", ".SRCINFO" }, files.Keys, strict: true);
-            Assert.Contains("pkgname=alpha", Encoding.UTF8.GetString(files["PKGBUILD"]), StringComparison.Ordinal);
-            Assert.Contains("pkgbase", Encoding.UTF8.GetString(files[".SRCINFO"]), StringComparison.Ordinal);
-        });
+            await Assert.That(files.Keys).IsEquivalentTo(new[] { "PKGBUILD", ".SRCINFO" });
+            await Assert.That(Encoding.UTF8.GetString(files["PKGBUILD"])).Contains("pkgname=alpha");
+            await Assert.That(Encoding.UTF8.GetString(files[".SRCINFO"])).Contains("pkgbase");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task FetchAsync_MissingRef_ReportsFailedWithoutThrowing()
     {
         CreateUpstreamWithBranch(
@@ -77,14 +78,14 @@ public sealed class AurMirrorGitIntegrationTests : IDisposable
 
         var result = await mirror.FetchAsync(["real", "ghost"], CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equivalent(new[] { "real" }, result.Succeeded, strict: true);
-            Assert.Equivalent(new[] { "ghost" }, result.Failed, strict: true);
-        });
+            await Assert.That(result.Succeeded).IsEquivalentTo(new[] { "real" });
+            await Assert.That(result.Failed).IsEquivalentTo(new[] { "ghost" });
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task ReadFilesAsync_BinaryBomUtf16AndEmptyFiles_PreserveExactBytesAcrossPaths()
     {
         byte[] png =
@@ -121,15 +122,15 @@ public sealed class AurMirrorGitIntegrationTests : IDisposable
 
         var direct = await AurGitPackageSource.ReadFilesAsync(checkout, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(png, mirrored["icon64.png"]);
-            Assert.Equal(utf8Bom, mirrored["bom.txt"]);
-            Assert.Equal(utf16Le, mirrored["utf16le.txt"]);
-            Assert.Empty(mirrored["empty.txt"]);
+            await Assert.That(mirrored["icon64.png"]).IsEquivalentTo(png, CollectionOrdering.Matching);
+            await Assert.That(mirrored["bom.txt"]).IsEquivalentTo(utf8Bom, CollectionOrdering.Matching);
+            await Assert.That(mirrored["utf16le.txt"]).IsEquivalentTo(utf16Le, CollectionOrdering.Matching);
+            await Assert.That(mirrored["empty.txt"]).IsEmpty();
             foreach (var name in new[] { "icon64.png", "bom.txt", "utf16le.txt", "empty.txt" })
-                Assert.Equal(mirrored[name], direct[name]);
-        });
+                await Assert.That(direct[name]).IsEquivalentTo(mirrored[name], CollectionOrdering.Matching);
+        }
     }
 
     private void CreateUpstreamWithBranch(string branch, params (string Name, string Content)[] files)

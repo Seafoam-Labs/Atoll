@@ -1,7 +1,6 @@
 using Atoll.Api.Services.Security;
 using System.Net;
 using Atoll.Api.Tests.Support;
-using Xunit;
 using Atoll.Api.Services.Packages.Persistence;
 
 namespace Atoll.Api.Tests.Ui;
@@ -62,40 +61,40 @@ public sealed class StatusPageTests : IDisposable
         };
     }
 
-    [Fact]
+    [Test]
     public async Task StatusPage_RendersOverviewStatsAndWorkerCards()
     {
-        await _factory.Repository.InsertSeedAsync(Doc("shelly-bin"), SeedRevision("shelly-bin"), TestContext.Current.CancellationToken);
-        await _factory.SecurityRepository.MarkPendingAsync("shelly-bin", "rev-1", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current.CancellationToken);
-        await _factory.SeedExclusions.RecordDocumentTooLargeAsync("huge-base", ["huge-base"], 20_000_000, TestContext.Current.CancellationToken);
+        await _factory.Repository.InsertSeedAsync(Doc("shelly-bin"), SeedRevision("shelly-bin"), TestContext.Current!.Execution.CancellationToken);
+        await _factory.SecurityRepository.MarkPendingAsync("shelly-bin", "rev-1", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current!.Execution.CancellationToken);
+        await _factory.SeedExclusions.RecordDocumentTooLargeAsync("huge-base", ["huge-base"], 20_000_000, TestContext.Current!.Execution.CancellationToken);
 
-        var response = await _client.GetAsync("/status", TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/status", TestContext.Current!.Execution.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Multiple(() =>
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        using (Assert.Multiple())
         {
-            Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
-            Assert.Contains("Index packages", body, StringComparison.Ordinal);
-            Assert.Contains(">3</dd>", body, StringComparison.Ordinal);
-            Assert.Contains("Seeded packages", body, StringComparison.Ordinal);
-            Assert.Contains(">1</dd>", body, StringComparison.Ordinal);
-            Assert.Contains("Pending scans", body, StringComparison.Ordinal);
-            Assert.Contains("Excluded package bases", body, StringComparison.Ordinal);
-            Assert.Contains("huge-base", body, StringComparison.Ordinal);
-            Assert.Contains("Seeding - direct", body, StringComparison.Ordinal);
-            Assert.Contains("Cycles started", body, StringComparison.Ordinal);
-            Assert.Contains("Package refresh", body, StringComparison.Ordinal);
-            Assert.Contains("disabled", body, StringComparison.Ordinal);
-            Assert.Contains("Security scanner", body, StringComparison.Ordinal);
-            Assert.Contains("cumulative", body, StringComparison.Ordinal);
-            Assert.Contains("href=\"/metrics\"", body, StringComparison.Ordinal);
-            Assert.Contains("Data assembled", body, StringComparison.Ordinal);
-            Assert.Contains("Never", body, StringComparison.Ordinal);
-        });
+            await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo("text/html");
+            await Assert.That(body).Contains("Index packages");
+            await Assert.That(body).Contains(">3</dd>");
+            await Assert.That(body).Contains("Seeded packages");
+            await Assert.That(body).Contains(">1</dd>");
+            await Assert.That(body).Contains("Pending scans");
+            await Assert.That(body).Contains("Excluded package bases");
+            await Assert.That(body).Contains("huge-base");
+            await Assert.That(body).Contains("Seeding - direct");
+            await Assert.That(body).Contains("Cycles started");
+            await Assert.That(body).Contains("Package refresh");
+            await Assert.That(body).Contains("disabled");
+            await Assert.That(body).Contains("Security scanner");
+            await Assert.That(body).Contains("cumulative");
+            await Assert.That(body).Contains("href=\"/metrics\"");
+            await Assert.That(body).Contains("Data assembled");
+            await Assert.That(body).Contains("Never");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task StatusPage_ShowsBypassedBannerWhenSecurityDisabled()
     {
         await _factory.DisposeAsync();
@@ -103,19 +102,19 @@ public sealed class StatusPageTests : IDisposable
         _factory = new SecurityTestFactory { SecurityEnabled = false };
         _client = _factory.CreateClient();
 
-        var response = await _client.GetAsync("/status", TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/status", TestContext.Current!.Execution.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Multiple(() =>
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        using (Assert.Multiple())
         {
-            Assert.Contains("Content checks bypassed by configuration", body, StringComparison.Ordinal);
+            await Assert.That(body).Contains("Content checks bypassed by configuration");
             // The enabled-mode explanation of the cumulative counters must not render.
-            Assert.DoesNotContain("cumulative counters since the process started", body, StringComparison.Ordinal);
-        });
+            await Assert.That(body).DoesNotContain("cumulative counters since the process started");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task StatusPage_ShowsNotLoadedYetWithEmptyIndex()
     {
         await _factory.DisposeAsync();
@@ -123,34 +122,34 @@ public sealed class StatusPageTests : IDisposable
         _factory = new SecurityTestFactory { LoadSampleIndex = false };
         _client = _factory.CreateClient();
 
-        var response = await _client.GetAsync("/status", TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/status", TestContext.Current!.Execution.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Multiple(() =>
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        using (Assert.Multiple())
         {
-            Assert.Contains("Index packages", body, StringComparison.Ordinal);
-            Assert.Contains(">0</dd>", body, StringComparison.Ordinal);
-            Assert.Contains("Not loaded yet", body, StringComparison.Ordinal);
-        });
+            await Assert.That(body).Contains("Index packages");
+            await Assert.That(body).Contains(">0</dd>");
+            await Assert.That(body).Contains("Not loaded yet");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task StatusPage_HidesGrafanaLinkWhenUnconfigured()
     {
-        var response = await _client.GetAsync("/status", TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/status", TestContext.Current!.Execution.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.DoesNotContain("Grafana", body, StringComparison.Ordinal);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(body).DoesNotContain("Grafana");
     }
 
-    [Fact]
+    [Test]
     public async Task StatusPage_ShowsOpenApiLink()
     {
-        var response = await _client.GetAsync("/status", TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/status", TestContext.Current!.Execution.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Contains("/scalar", body, StringComparison.Ordinal);
+        await Assert.That(body).Contains("/scalar");
     }
 }

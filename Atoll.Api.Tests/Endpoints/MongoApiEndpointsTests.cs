@@ -3,42 +3,47 @@ using System.Text.Json;
 using Atoll.Api.Tests.Support;
 using MongoDB.Bson;
 using MongoDB.Driver;
-using Xunit;
 using Atoll.Api.Services.Packages.Persistence;
 
 namespace Atoll.Api.Tests.Endpoints;
 
-[Trait("Category", "RequiresMongo")]
-public sealed class MongoApiEndpointsTests : IAsyncLifetime
+[Property("Category", "RequiresMongo")]
+[ClassDataSource<MongoFixture>(Shared = SharedType.PerAssembly)]
+public sealed class MongoApiEndpointsTests
 {
-    private readonly HttpClient _client;
-    private readonly MongoApiTestFactory _factory;
-    private readonly IMongoClient _mongo;
+    private readonly MongoFixture _fixture;
+    private MongoApiTestFactory _factory = null!;
+    private HttpClient _client = null!;
+    private IMongoClient _mongo = null!;
 
-    public MongoApiEndpointsTests()
+    public MongoApiEndpointsTests(MongoFixture fixture)
     {
-        Assert.SkipUnless(
-            MongoFixture.IsAvailable,
-            $"Mongo unavailable: {MongoFixture.UnavailableReason}");
+        _fixture = fixture;
+    }
 
-        _factory = new MongoApiTestFactory();
+    [Before(Test)]
+    public void Initialize()
+    {
+        if (!_fixture.IsAvailable)
+            Skip.Test($"Mongo unavailable: {_fixture.UnavailableReason}");
+
+        _factory = new MongoApiTestFactory(_fixture);
         _client = _factory.CreateClient();
-        _mongo = MongoRepositoryFactory.CreateClient();
+        _mongo = MongoRepositoryFactory.CreateClient(_fixture);
     }
 
-    public ValueTask InitializeAsync()
+    [After(Test)]
+    public async Task CleanupAsync()
     {
-        return ValueTask.CompletedTask;
+        var database = _factory?.Database;
+        _client?.Dispose();
+        if (_factory is not null)
+            await _factory.DisposeAsync();
+        if (_mongo is not null && database is not null)
+            await MongoRepositoryFactory.DropDatabaseAsync(_mongo, database);
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        _client.Dispose();
-        await _factory.DisposeAsync();
-        await MongoRepositoryFactory.DropDatabaseAsync(_mongo, _factory.Database);
-    }
-
-    [Fact]
+    [Test]
     public async Task GetV1Packages_SeededPackage_IsServedFromMongoStorage()
     {
         var repo = _factory.CreatePackageRepository();
@@ -67,24 +72,24 @@ public sealed class MongoApiEndpointsTests : IAsyncLifetime
             [
                 new PackageRevisionDocument { RevisionId = "rev-1", CreatedAt = now, Author = "test", Message = "seed" }
             ]
-        }, revisionContent, TestContext.Current.CancellationToken);
+        }, revisionContent, TestContext.Current!.Execution.CancellationToken);
 
-        var list = await _client.GetAsync("/v1/packages", TestContext.Current.CancellationToken);
-        var head = await _client.GetAsync("/v1/packages/atoll-test", TestContext.Current.CancellationToken);
-        var versions = await _client.GetAsync("/v1/packages/atoll-test/versions", TestContext.Current.CancellationToken);
+        var list = await _client.GetAsync("/v1/packages", TestContext.Current!.Execution.CancellationToken);
+        var head = await _client.GetAsync("/v1/packages/atoll-test", TestContext.Current!.Execution.CancellationToken);
+        var versions = await _client.GetAsync("/v1/packages/atoll-test/versions", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, head.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, versions.StatusCode);
+        await Assert.That(list.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(head.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(versions.StatusCode).IsEqualTo(HttpStatusCode.OK);
 
-        var listBody = await list.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var listBody = await list.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
         using var doc = JsonDocument.Parse(listBody);
         var items = doc.RootElement.GetProperty("items");
-        Assert.Equal(1, items.GetArrayLength());
-        Assert.Equal("atoll-test", items[0].GetProperty("name").GetString());
+        await Assert.That(items.GetArrayLength()).IsEqualTo(1);
+        await Assert.That(items[0].GetProperty("name").GetString()).IsEqualTo("atoll-test");
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1Packages_RealMongoCorpus_ReturnsRequestedPageWithEnvelope()
     {
         var repo = _factory.CreatePackageRepository();
@@ -115,34 +120,34 @@ public sealed class MongoApiEndpointsTests : IAsyncLifetime
                 {
                     ["PKGBUILD"] = PackageFileFactory.FromText($"pkgname={name}\n", size: 8 + name.Length)
                 }
-            }, TestContext.Current.CancellationToken);
+            }, TestContext.Current!.Execution.CancellationToken);
         }
 
-        var response = await _client.GetAsync("/v1/packages?limit=2&page=2", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/v1/packages?limit=2&page=2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
 
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
         using var doc = JsonDocument.Parse(body);
         var root = doc.RootElement;
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(2, root.GetProperty("page").GetInt32());
-            Assert.Equal(2, root.GetProperty("limit").GetInt32());
-            Assert.Equal(3, root.GetProperty("totalItems").GetInt64());
-            Assert.Equal(2, root.GetProperty("totalPages").GetInt32());
+            await Assert.That(root.GetProperty("page").GetInt32()).IsEqualTo(2);
+            await Assert.That(root.GetProperty("limit").GetInt32()).IsEqualTo(2);
+            await Assert.That(root.GetProperty("totalItems").GetInt64()).IsEqualTo(3);
+            await Assert.That(root.GetProperty("totalPages").GetInt32()).IsEqualTo(2);
 
             var items = root.GetProperty("items");
-            Assert.Equal(1, items.GetArrayLength());
-            Assert.Equal("zulu", items[0].GetProperty("name").GetString());
-            Assert.Equal("rev-1", items[0].GetProperty("headRevisionId").GetString());
-            Assert.Equal(1, items[0].GetProperty("revisionCount").GetInt32());
-            Assert.False(items[0].TryGetProperty("upstreamPackageBase", out _));
-        });
+            await Assert.That(items.GetArrayLength()).IsEqualTo(1);
+            await Assert.That(items[0].GetProperty("name").GetString()).IsEqualTo("zulu");
+            await Assert.That(items[0].GetProperty("headRevisionId").GetString()).IsEqualTo("rev-1");
+            await Assert.That(items[0].GetProperty("revisionCount").GetInt32()).IsEqualTo(1);
+            await Assert.That(items[0].TryGetProperty("upstreamPackageBase", out _)).IsFalse();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task DeleteV1PackagesName_RealMongo_CascadesRevisionAndScanDocuments()
     {
         var repo = _factory.CreatePackageRepository();
@@ -171,7 +176,7 @@ public sealed class MongoApiEndpointsTests : IAsyncLifetime
             [
                 new PackageRevisionDocument { RevisionId = "rev-1", CreatedAt = now, Author = "test", Message = "seed" }
             ]
-        }, revisionContent, TestContext.Current.CancellationToken);
+        }, revisionContent, TestContext.Current!.Execution.CancellationToken);
 
         // A head scan record exists before the delete; the cascade must remove it too.
         var scans = _mongo.GetDatabase(_factory.Database).GetCollection<BsonDocument>("package-security-scans");
@@ -182,22 +187,18 @@ public sealed class MongoApiEndpointsTests : IAsyncLifetime
             ["revisionId"] = "rev-1",
             ["isHead"] = true,
             ["status"] = "Pending"
-        }, cancellationToken: TestContext.Current.CancellationToken);
+        }, cancellationToken: TestContext.Current!.Execution.CancellationToken);
 
-        var del = await _client.DeleteAsync("/v1/packages/to-delete", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, del.StatusCode);
+        var del = await _client.DeleteAsync("/v1/packages/to-delete", TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(del.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
 
-        Assert.False(await repo.ExistsAsync("to-delete", TestContext.Current.CancellationToken));
+        await Assert.That(await repo.ExistsAsync("to-delete", TestContext.Current!.Execution.CancellationToken)).IsFalse();
 
         // Cascade: the deleted package's revision content documents are also gone.
         var revisionDocs = _mongo.GetDatabase(_factory.Database).GetCollection<BsonDocument>("package-revisions");
-        Assert.Equal(
-            0,
-            await revisionDocs.CountDocumentsAsync(new BsonDocument("packageName", "to-delete"), cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.That(await revisionDocs.CountDocumentsAsync(new BsonDocument("packageName", "to-delete"), cancellationToken: TestContext.Current!.Execution.CancellationToken)).IsEqualTo(0);
 
         // Cascade: the deleted package's security scan documents are also gone.
-        Assert.Equal(
-            0,
-            await scans.CountDocumentsAsync(new BsonDocument("packageName", "to-delete"), cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.That(await scans.CountDocumentsAsync(new BsonDocument("packageName", "to-delete"), cancellationToken: TestContext.Current!.Execution.CancellationToken)).IsEqualTo(0);
     }
 }

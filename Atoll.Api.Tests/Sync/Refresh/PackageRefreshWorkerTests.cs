@@ -9,7 +9,6 @@ using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit;
 using Atoll.Api.Services.Packages.Persistence;
 
 namespace Atoll.Api.Tests.Sync.Refresh;
@@ -76,7 +75,7 @@ public class PackageRefreshWorkerTests
             NullLogger<PackageRefreshWorker>.Instance);
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_ChangedUpstreamHead_AppendsRevision()
     {
         var store = IndexWithPackages(Meta("shelly", "shelly"));
@@ -85,7 +84,7 @@ public class PackageRefreshWorkerTests
         var service = new PackageService(repo, Options.Create(EnabledOptions()), security, new PkgBuildSecurityScanner(), new GitRepositoryCache(repo, security, Options.Create(EnabledOptions()), NullLogger<GitRepositoryCache>.Instance), TestHybridCache.New(), store);
         await SeedAsync(service, "shelly", BaseFiles);
 
-        var originalHead = (await repo.GetHeadAsync("shelly", TestContext.Current.CancellationToken))!.HeadRevisionId;
+        var originalHead = (await repo.GetHeadAsync("shelly", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
 
         var mirror = new FakeRefreshMirror
         {
@@ -104,19 +103,19 @@ public class PackageRefreshWorkerTests
         var worker = CreateWorker(store, repo, service, mirror, new InMemorySeedExclusionRepository(), status);
 
         var outcome = await worker.RunCycleAsync(CancellationToken.None);
-        var newHead = (await repo.GetHeadAsync("shelly", TestContext.Current.CancellationToken))!.HeadRevisionId;
+        var newHead = (await repo.GetHeadAsync("shelly", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(RefreshCycleOutcome.Completed, outcome);
-            Assert.NotEqual(originalHead, newHead, StringComparer.Ordinal);
-            Assert.Equal(1, mirror.FetchedBatches.Sum(b => b.Count));
-            Assert.Equal(1, status.GetSnapshot().PackagesUpdated);
-            Assert.Equal(0, status.GetSnapshot().PackagesUnchanged);
-        });
+            await Assert.That(outcome).IsEqualTo(RefreshCycleOutcome.Completed);
+            await Assert.That(newHead).IsNotEqualTo(originalHead);
+            await Assert.That(mirror.FetchedBatches.Sum(b => b.Count)).IsEqualTo(1);
+            await Assert.That(status.GetSnapshot().PackagesUpdated).IsEqualTo(1);
+            await Assert.That(status.GetSnapshot().PackagesUnchanged).IsEqualTo(0);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_NewHead_MarksPendingAndDemotesOldHeadScan()
     {
         var store = IndexWithPackages(Meta("shelly", "shelly"));
@@ -125,7 +124,7 @@ public class PackageRefreshWorkerTests
         var service = new PackageService(repo, Options.Create(EnabledOptions()), security, new PkgBuildSecurityScanner(), new GitRepositoryCache(repo, security, Options.Create(EnabledOptions()), NullLogger<GitRepositoryCache>.Instance), TestHybridCache.New(), store);
         await SeedAsync(service, "shelly", BaseFiles);
 
-        var originalHead = (await repo.GetHeadAsync("shelly", TestContext.Current.CancellationToken))!.HeadRevisionId;
+        var originalHead = (await repo.GetHeadAsync("shelly", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
         // Simulate the old head being scanned clean.
         await security.ScanRevisionAsync("shelly", originalHead, SecurityStatus.Verified);
 
@@ -145,21 +144,21 @@ public class PackageRefreshWorkerTests
 
         await worker.RunCycleAsync(CancellationToken.None);
 
-        var newHead = (await repo.GetHeadAsync("shelly", TestContext.Current.CancellationToken))!.HeadRevisionId;
-        var newHeadScan = await security.GetAsync("shelly", newHead, TestContext.Current.CancellationToken);
-        var oldHeadScan = await security.GetAsync("shelly", originalHead, TestContext.Current.CancellationToken);
+        var newHead = (await repo.GetHeadAsync("shelly", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
+        var newHeadScan = await security.GetAsync("shelly", newHead, TestContext.Current!.Execution.CancellationToken);
+        var oldHeadScan = await security.GetAsync("shelly", originalHead, TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(SecurityStatus.Pending, newHeadScan!.Status);
-            Assert.True(newHeadScan.IsHead);
+            await Assert.That(newHeadScan!.Status).IsEqualTo(SecurityStatus.Pending);
+            await Assert.That(newHeadScan.IsHead).IsTrue();
             // Old head scan is demoted from the head slot but its verdict is preserved.
-            Assert.False(oldHeadScan!.IsHead);
-            Assert.Equal(SecurityStatus.Verified, oldHeadScan.Status);
-        });
+            await Assert.That(oldHeadScan!.IsHead).IsFalse();
+            await Assert.That(oldHeadScan.Status).IsEqualTo(SecurityStatus.Verified);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_UnchangedUpstreamHead_SkipsFetch()
     {
         var store = IndexWithPackages(Meta("shelly", "shelly"));
@@ -169,7 +168,7 @@ public class PackageRefreshWorkerTests
         await SeedAsync(service, "shelly", BaseFiles);
 
         // Pre-seed the sync watermark so the package looks already synced.
-        await repo.UpdateSyncStateAsync(["shelly"], "sha-stable", true, null, TestContext.Current.CancellationToken);
+        await repo.UpdateSyncStateAsync(["shelly"], "sha-stable", true, null, TestContext.Current!.Execution.CancellationToken);
 
         var mirror = new FakeRefreshMirror { BranchHeads = { ["shelly"] = "sha-stable" } };
         var status = new RefreshStatusStore(true);
@@ -177,14 +176,14 @@ public class PackageRefreshWorkerTests
 
         await worker.RunCycleAsync(CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Empty(mirror.FetchedBatches);
-            Assert.Equal(0, status.GetSnapshot().PackagesUpdated);
-        });
+            await Assert.That(mirror.FetchedBatches).IsEmpty();
+            await Assert.That(status.GetSnapshot().PackagesUpdated).IsEqualTo(0);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_SplitPackageMembers_FansOutOneFetchToEveryMember()
     {
         var store = IndexWithPackages(Meta("libfoo", "foo"), Meta("libfoo-devel", "foo"));
@@ -194,8 +193,8 @@ public class PackageRefreshWorkerTests
         await SeedAsync(service, "libfoo", BaseFiles);
         await SeedAsync(service, "libfoo-devel", BaseFiles);
 
-        var libfooOriginalHead = (await repo.GetHeadAsync("libfoo", TestContext.Current.CancellationToken))!.HeadRevisionId;
-        var libfooDevelOriginalHead = (await repo.GetHeadAsync("libfoo-devel", TestContext.Current.CancellationToken))!.HeadRevisionId;
+        var libfooOriginalHead = (await repo.GetHeadAsync("libfoo", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
+        var libfooDevelOriginalHead = (await repo.GetHeadAsync("libfoo-devel", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
 
         var mirror = new FakeRefreshMirror
         {
@@ -214,21 +213,21 @@ public class PackageRefreshWorkerTests
 
         await worker.RunCycleAsync(CancellationToken.None);
 
-        var libfooUpdated = (await repo.GetHeadAsync("libfoo", TestContext.Current.CancellationToken))!.HeadRevisionId;
-        var libfooDevelUpdated = (await repo.GetHeadAsync("libfoo-devel", TestContext.Current.CancellationToken))!.HeadRevisionId;
+        var libfooUpdated = (await repo.GetHeadAsync("libfoo", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
+        var libfooDevelUpdated = (await repo.GetHeadAsync("libfoo-devel", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // One pkgbase fetched, both members updated.
-            Assert.Equal(1, mirror.FetchedBatches.Sum(b => b.Count));
+            await Assert.That(mirror.FetchedBatches.Sum(b => b.Count)).IsEqualTo(1);
             // Revision IDs are pkgname-scoped, so they differ across members but both must change.
-            Assert.NotEqual(libfooOriginalHead, libfooUpdated, StringComparer.Ordinal);
-            Assert.NotEqual(libfooDevelOriginalHead, libfooDevelUpdated, StringComparer.Ordinal);
-            Assert.Equal(2, status.GetSnapshot().PackagesUpdated);
-        });
+            await Assert.That(libfooUpdated).IsNotEqualTo(libfooOriginalHead);
+            await Assert.That(libfooDevelUpdated).IsNotEqualTo(libfooDevelOriginalHead);
+            await Assert.That(status.GetSnapshot().PackagesUpdated).IsEqualTo(2);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_PartialFailure_AdvancesWatermarkOnlyForSucceededMembers()
     {
         var store = IndexWithPackages(Meta("libfoo", "foo"), Meta("libfoo-devel", "foo"));
@@ -238,10 +237,10 @@ public class PackageRefreshWorkerTests
         await SeedAsync(service, "libfoo", BaseFiles);
         await SeedAsync(service, "libfoo-devel", BaseFiles);
 
-        var libfooOriginalHead = (await repo.GetHeadAsync("libfoo", TestContext.Current.CancellationToken))!.HeadRevisionId;
+        var libfooOriginalHead = (await repo.GetHeadAsync("libfoo", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
 
         // Make libfoo-devel's refresh fail by deleting its document mid-flight (e.g. a concurrent delete).
-        await repo.DeleteAsync("libfoo-devel", TestContext.Current.CancellationToken);
+        await repo.DeleteAsync("libfoo-devel", TestContext.Current!.Execution.CancellationToken);
 
         var mirror = new FakeRefreshMirror
         {
@@ -260,21 +259,21 @@ public class PackageRefreshWorkerTests
 
         await worker.RunCycleAsync(CancellationToken.None);
 
-        var libfooUpdated = (await repo.GetHeadAsync("libfoo", TestContext.Current.CancellationToken))!.HeadRevisionId;
-        var libfooDoc = await repo.GetHeadAsync("libfoo", TestContext.Current.CancellationToken);
-        var libfooState = (await repo.ListSyncStatesAsync(TestContext.Current.CancellationToken)).Single(s => string.Equals(s.PackageName, "libfoo", StringComparison.Ordinal));
+        var libfooUpdated = (await repo.GetHeadAsync("libfoo", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
+        var libfooDoc = await repo.GetHeadAsync("libfoo", TestContext.Current!.Execution.CancellationToken);
+        var libfooState = (await repo.ListSyncStatesAsync(TestContext.Current!.Execution.CancellationToken)).Single(s => string.Equals(s.PackageName, "libfoo", StringComparison.Ordinal));
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.NotEqual(libfooOriginalHead, libfooUpdated, StringComparer.Ordinal);
-            Assert.Equal(1, status.GetSnapshot().PackagesUpdated);
+            await Assert.That(libfooUpdated).IsNotEqualTo(libfooOriginalHead);
+            await Assert.That(status.GetSnapshot().PackagesUpdated).IsEqualTo(1);
             // The succeeded member's watermark advances so it won't be refetched next cycle.
-            Assert.Equal("sha-new", libfooState.LastSyncedUpstreamHead);
-            Assert.Null(libfooDoc!.LastSyncError);
-        });
+            await Assert.That(libfooState.LastSyncedUpstreamHead).IsEqualTo("sha-new");
+            await Assert.That(libfooDoc!.LastSyncError).IsNull();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_SameContentRevision_NoOpsButAdvancesWatermark()
     {
         var store = IndexWithPackages(Meta("shelly", "shelly"));
@@ -283,7 +282,7 @@ public class PackageRefreshWorkerTests
         var service = new PackageService(repo, Options.Create(EnabledOptions()), security, new PkgBuildSecurityScanner(), new GitRepositoryCache(repo, security, Options.Create(EnabledOptions()), NullLogger<GitRepositoryCache>.Instance), TestHybridCache.New(), store);
         await SeedAsync(service, "shelly", BaseFiles);
 
-        var originalHead = (await repo.GetHeadAsync("shelly", TestContext.Current.CancellationToken))!.HeadRevisionId;
+        var originalHead = (await repo.GetHeadAsync("shelly", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
 
         // Upstream head reports as moved, but files are identical (content hash unchanged).
         var mirror = new FakeRefreshMirror
@@ -299,20 +298,20 @@ public class PackageRefreshWorkerTests
 
         await worker.RunCycleAsync(CancellationToken.None);
 
-        var newHead = (await repo.GetHeadAsync("shelly", TestContext.Current.CancellationToken))!.HeadRevisionId;
-        var state = (await repo.ListSyncStatesAsync(TestContext.Current.CancellationToken)).Single();
+        var newHead = (await repo.GetHeadAsync("shelly", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
+        var state = (await repo.ListSyncStatesAsync(TestContext.Current!.Execution.CancellationToken)).Single();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(originalHead, newHead);
-            Assert.Equal(1, status.GetSnapshot().PackagesUnchanged);
-            Assert.Equal(0, status.GetSnapshot().PackagesUpdated);
+            await Assert.That(newHead).IsEqualTo(originalHead);
+            await Assert.That(status.GetSnapshot().PackagesUnchanged).IsEqualTo(1);
+            await Assert.That(status.GetSnapshot().PackagesUpdated).IsEqualTo(0);
             // Watermark still advances so we don't refetch next cycle.
-            Assert.Equal("sha-moved-but-same-content", state.LastSyncedUpstreamHead);
-        });
+            await Assert.That(state.LastSyncedUpstreamHead).IsEqualTo("sha-moved-but-same-content");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_PkgBaseMissingFromMirror_SkipsAndRecordsStatus()
     {
         var store = IndexWithPackages(Meta("shelly", "shelly"), Meta("ghost", "ghost"));
@@ -340,14 +339,14 @@ public class PackageRefreshWorkerTests
         await worker.RunCycleAsync(CancellationToken.None);
 
         var snapshot = status.GetSnapshot();
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(1, snapshot.RefsSkipped);
-            Assert.Equal(1, snapshot.PackagesUpdated);
-        });
+            await Assert.That(snapshot.RefsSkipped).IsEqualTo(1);
+            await Assert.That(snapshot.PackagesUpdated).IsEqualTo(1);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_FailedRefs_IsolatesAfterBisectionAndContinues()
     {
         var store = IndexWithPackages(Meta("good", "good"), Meta("broken", "broken"));
@@ -357,7 +356,7 @@ public class PackageRefreshWorkerTests
         await SeedAsync(service, "good", BaseFiles);
         await SeedAsync(service, "broken", BaseFiles);
 
-        var goodOriginalHead = (await repo.GetHeadAsync("good", TestContext.Current.CancellationToken))!.HeadRevisionId;
+        var goodOriginalHead = (await repo.GetHeadAsync("good", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
 
         var mirror = new FakeRefreshMirror
         {
@@ -377,17 +376,17 @@ public class PackageRefreshWorkerTests
 
         await worker.RunCycleAsync(CancellationToken.None);
 
-        var goodNewHead = (await repo.GetHeadAsync("good", TestContext.Current.CancellationToken))!.HeadRevisionId;
-        Assert.Multiple(() =>
+        var goodNewHead = (await repo.GetHeadAsync("good", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
+        using (Assert.Multiple())
         {
-            Assert.NotEqual(goodOriginalHead, goodNewHead, StringComparer.Ordinal);
-            Assert.Equal(1, status.GetSnapshot().PackagesUpdated);
-            Assert.Equal(1, status.GetSnapshot().RefsFailed);
-            Assert.Equal(1, status.GetSnapshot().PackagesSkipped);
-        });
+            await Assert.That(goodNewHead).IsNotEqualTo(goodOriginalHead);
+            await Assert.That(status.GetSnapshot().PackagesUpdated).IsEqualTo(1);
+            await Assert.That(status.GetSnapshot().RefsFailed).IsEqualTo(1);
+            await Assert.That(status.GetSnapshot().PackagesSkipped).IsEqualTo(1);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task SelectCandidates_StalePackageWithUnchangedHead_StillSelectsCandidate()
     {
         var store = IndexWithPackages(Meta("shelly", "shelly"));
@@ -397,7 +396,7 @@ public class PackageRefreshWorkerTests
         await SeedAsync(service, "shelly", BaseFiles);
 
         // Mark synced with the current head but a long-since past success timestamp.
-        await repo.UpdateSyncStateAsync(["shelly"], "sha-stable", true, null, TestContext.Current.CancellationToken);
+        await repo.UpdateSyncStateAsync(["shelly"], "sha-stable", true, null, TestContext.Current!.Execution.CancellationToken);
 
         var mirror = new FakeRefreshMirror
         {
@@ -410,7 +409,7 @@ public class PackageRefreshWorkerTests
         var status = new RefreshStatusStore(true);
         _ = CreateWorker(store, repo, service, mirror, new InMemorySeedExclusionRepository(), status);
 
-        var states = await repo.ListSyncStatesAsync(TestContext.Current.CancellationToken);
+        var states = await repo.ListSyncStatesAsync(TestContext.Current!.Execution.CancellationToken);
         var grouped = RefreshPlan.GroupByPackageBase([.. states], store.Current);
         var candidates = RefreshPlan.SelectCandidates(
             grouped,
@@ -418,10 +417,10 @@ public class PackageRefreshWorkerTests
             DateTimeOffset.UtcNow.AddHours(2),
             TimeSpan.FromHours(1));
 
-        Assert.Single(candidates);
+        await Assert.That(candidates).HasSingleItem();
     }
 
-    [Fact]
+    [Test]
     public async Task SelectCandidates_StaleUnchangedHead_MarksNoFetch()
     {
         var store = IndexWithPackages(Meta("shelly", "shelly"));
@@ -430,9 +429,9 @@ public class PackageRefreshWorkerTests
         var service = new PackageService(repo, Options.Create(EnabledOptions()), security, new PkgBuildSecurityScanner(), new GitRepositoryCache(repo, security, Options.Create(EnabledOptions()), NullLogger<GitRepositoryCache>.Instance), TestHybridCache.New(), store);
         await SeedAsync(service, "shelly", BaseFiles);
         // Synced against the current head; only staleness will make it a candidate.
-        await repo.UpdateSyncStateAsync(["shelly"], "sha-stable", true, null, TestContext.Current.CancellationToken);
+        await repo.UpdateSyncStateAsync(["shelly"], "sha-stable", true, null, TestContext.Current!.Execution.CancellationToken);
 
-        var states = await repo.ListSyncStatesAsync(TestContext.Current.CancellationToken);
+        var states = await repo.ListSyncStatesAsync(TestContext.Current!.Execution.CancellationToken);
         var grouped = RefreshPlan.GroupByPackageBase([.. states], store.Current);
         var candidates = RefreshPlan.SelectCandidates(
             grouped,
@@ -440,15 +439,11 @@ public class PackageRefreshWorkerTests
             DateTimeOffset.UtcNow.AddHours(2),
             TimeSpan.FromHours(1));
 
-        Assert.Multiple(() =>
-        {
-            var candidate = Assert.Single(candidates);
-            // Head unchanged -> worker must advance watermark without fetching.
-            Assert.True(candidate.HeadUnchanged);
-        });
+        var candidate = await Assert.That(candidates).HasSingleItem();
+        await Assert.That(candidate.HeadUnchanged).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_MaxPackagesPerRun_CapsCandidateSelection()
     {
         var store = IndexWithPackages(Meta("a", "a"), Meta("b", "b"), Meta("c", "c"));
@@ -482,15 +477,15 @@ public class PackageRefreshWorkerTests
 
         await worker.RunCycleAsync(CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // Only two of the three pkgbases selected.
-            Assert.Equal(2, mirror.FetchedBatches.Sum(b => b.Count));
-            Assert.Equal(2, status.GetSnapshot().CandidatePackages);
-        });
+            await Assert.That(mirror.FetchedBatches.Sum(b => b.Count)).IsEqualTo(2);
+            await Assert.That(status.GetSnapshot().CandidatePackages).IsEqualTo(2);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_ManyChangedPkgBases_RefreshesAllAcrossBatches()
     {
         var metas = Enumerable.Range(0, 25)
@@ -521,18 +516,18 @@ public class PackageRefreshWorkerTests
         // Batch size 10 forces three fetch batches; default parallelism refreshes them concurrently.
         var outcome = await worker.RunCycleAsync(CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(RefreshCycleOutcome.Completed, outcome);
-            Assert.Equal(3, mirror.FetchedBatches.Count);
-            Assert.Equal(25, status.GetSnapshot().PackagesUpdated);
-            Assert.Equal(0, status.GetSnapshot().PackagesUnchanged);
-            Assert.Equal(0, status.GetSnapshot().PackagesSkipped);
-        });
+            await Assert.That(outcome).IsEqualTo(RefreshCycleOutcome.Completed);
+            await Assert.That(mirror.FetchedBatches.Count).IsEqualTo(3);
+            await Assert.That(status.GetSnapshot().PackagesUpdated).IsEqualTo(25);
+            await Assert.That(status.GetSnapshot().PackagesUnchanged).IsEqualTo(0);
+            await Assert.That(status.GetSnapshot().PackagesSkipped).IsEqualTo(0);
+        }
     }
 
-    [Fact]
-    public void GroupByPackageBase_IndexHasNoEntry_FallsBackToPkgName()
+    [Test]
+    public async Task GroupByPackageBase_IndexHasNoEntry_FallsBackToPkgName()
     {
         // A seeded package that the current dump no longer describes still has to group somewhere;
         // the pkgname is the only remaining key, and it is what upstream names map to by definition.
@@ -541,10 +536,10 @@ public class PackageRefreshWorkerTests
 
         var grouped = RefreshPlan.GroupByPackageBase([state], index);
 
-        Assert.Equal("orphan", grouped.Keys.Single());
+        await Assert.That(grouped.Keys.Single()).IsEqualTo("orphan");
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_OversizedRevisionSnapshot_RecordsExclusionAndSkipsNextCycle()
     {
         var store = IndexWithPackages(Meta("shelly", "shelly"));
@@ -567,7 +562,7 @@ public class PackageRefreshWorkerTests
         var service = new PackageService(repo, Options.Create(opts), security, new PkgBuildSecurityScanner(), new GitRepositoryCache(repo, security, Options.Create(opts), NullLogger<GitRepositoryCache>.Instance), TestHybridCache.New(), store);
         await SeedAsync(service, "shelly", BaseFiles);
 
-        var originalHead = (await repo.GetHeadAsync("shelly", TestContext.Current.CancellationToken))!.HeadRevisionId;
+        var originalHead = (await repo.GetHeadAsync("shelly", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
 
         var mirror = new FakeRefreshMirror
         {
@@ -591,26 +586,26 @@ public class PackageRefreshWorkerTests
 
         await worker.RunCycleAsync(CancellationToken.None);
 
-        var docAfterFirstCycle = await repo.GetHeadAsync("shelly", TestContext.Current.CancellationToken);
-        var excludedBases = await exclusions.ListDocumentTooLargePackageBasesAsync(TestContext.Current.CancellationToken);
+        var docAfterFirstCycle = await repo.GetHeadAsync("shelly", TestContext.Current!.Execution.CancellationToken);
+        var excludedBases = await exclusions.ListDocumentTooLargePackageBasesAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(originalHead, docAfterFirstCycle!.HeadRevisionId);
-            Assert.Contains("shelly", excludedBases);
-            Assert.NotNull(docAfterFirstCycle.LastSyncError);
-            Assert.Contains("exceeds", docAfterFirstCycle.LastSyncError, StringComparison.Ordinal);
-            Assert.Single(mirror.FetchedBatches);
-        });
+            await Assert.That(docAfterFirstCycle!.HeadRevisionId).IsEqualTo(originalHead);
+            await Assert.That(excludedBases).Contains("shelly");
+            await Assert.That(docAfterFirstCycle.LastSyncError).IsNotNull();
+            await Assert.That(docAfterFirstCycle.LastSyncError).Contains("exceeds");
+            await Assert.That(mirror.FetchedBatches).HasSingleItem();
+        }
 
         // The excluded pkgbase is removed from the candidate set before any fetch,
         // so a second cycle must not fetch it again.
         await worker.RunCycleAsync(CancellationToken.None);
 
-        Assert.Single(mirror.FetchedBatches);
+        await Assert.That(mirror.FetchedBatches).HasSingleItem();
     }
 
-    [Fact]
+    [Test]
     public async Task RunCycleAsync_DocumentTooLargeExclusion_SkipsWithoutFetching()
     {
         var store = IndexWithPackages(Meta("shelly", "shelly"));
@@ -619,10 +614,10 @@ public class PackageRefreshWorkerTests
         var service = new PackageService(repo, Options.Create(EnabledOptions()), security, new PkgBuildSecurityScanner(), new GitRepositoryCache(repo, security, Options.Create(EnabledOptions()), NullLogger<GitRepositoryCache>.Instance), TestHybridCache.New(), store);
         await SeedAsync(service, "shelly", BaseFiles);
 
-        var originalHead = (await repo.GetHeadAsync("shelly", TestContext.Current.CancellationToken))!.HeadRevisionId;
+        var originalHead = (await repo.GetHeadAsync("shelly", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
 
         var exclusions = new InMemorySeedExclusionRepository();
-        await exclusions.RecordDocumentTooLargeAsync("shelly", ["shelly"], 17_000_000, TestContext.Current.CancellationToken);
+        await exclusions.RecordDocumentTooLargeAsync("shelly", ["shelly"], 17_000_000, TestContext.Current!.Execution.CancellationToken);
 
         var mirror = new FakeRefreshMirror
         {
@@ -641,13 +636,13 @@ public class PackageRefreshWorkerTests
 
         await worker.RunCycleAsync(CancellationToken.None);
 
-        var newHead = (await repo.GetHeadAsync("shelly", TestContext.Current.CancellationToken))!.HeadRevisionId;
+        var newHead = (await repo.GetHeadAsync("shelly", TestContext.Current!.Execution.CancellationToken))!.HeadRevisionId;
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Empty(mirror.FetchedBatches);
-            Assert.Equal(originalHead, newHead);
-        });
+            await Assert.That(mirror.FetchedBatches).IsEmpty();
+            await Assert.That(newHead).IsEqualTo(originalHead);
+        }
     }
 
     private sealed class FakeRefreshMirror : IAurMirror

@@ -2,48 +2,54 @@ using Atoll.Api.Services.Catalog.Persistence;
 using Atoll.Api.Tests.Support;
 using MongoDB.Bson;
 using MongoDB.Driver;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Catalog.Persistence;
 
-[Trait("Category", "RequiresMongo")]
-public sealed class AurMetadataRepositoryMongoTests : AurMetadataRepositoryContract, IAsyncLifetime
-{
+[Property("Category", "RequiresMongo")]
+[ClassDataSource<MongoFixture>(Shared = SharedType.PerAssembly)]
+[InheritsTests]
+public sealed class AurMetadataRepositoryMongoTests : AurMetadataRepositoryContract{
     private const string CollectionName = "aur-metadata";
     private const string PointerCollectionName = $"{CollectionName}.pointer";
     private const string LegacyBatchIndexName = "batch_1_aur_id_1";
 
-    private readonly IMongoClient _client;
-    private readonly string _database;
+    private readonly MongoFixture _fixture;
+    private IMongoClient _client = null!;
+    private string _database = null!;
 
-    public AurMetadataRepositoryMongoTests()
+    public AurMetadataRepositoryMongoTests(MongoFixture fixture)
     {
-        Assert.SkipUnless(MongoFixture.IsAvailable, $"Mongo unavailable: {MongoFixture.UnavailableReason}");
+        _fixture = fixture;
+    }
 
-        _client = MongoRepositoryFactory.CreateClient();
+    [Before(Test)]
+    public void Initialize()
+    {
+        if (!_fixture.IsAvailable)
+            Skip.Test($"Mongo unavailable: {_fixture.UnavailableReason}");
+
+        _client = MongoRepositoryFactory.CreateClient(_fixture);
         _database = MongoRepositoryFactory.NewDatabaseName();
     }
 
-    public ValueTask InitializeAsync()
+    [After(Test)]
+    public async Task CleanupAsync()
     {
-        return ValueTask.CompletedTask;
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await MongoRepositoryFactory.DropDatabaseAsync(_client, _database);
+        if (_client is not null)
+            await MongoRepositoryFactory.DropDatabaseAsync(_client, _database);
     }
 
     private protected override IAurMetadataRepository CreateRepository()
     {
-        return MongoRepositoryFactory.CreateAurMetadataRepository(_client, _database);
+        return MongoRepositoryFactory.CreateAurMetadataRepository(_fixture, _client, _database);
     }
 
-    [Fact]
+    [Test]
     public async Task MongoAurMetadataRepository_LegacyBatchLayout_IsDroppedOnConstruction()
     {
         await SeedLegacyBatchLayoutAsync();
-        Assert.Contains(CollectionName, await CollectionNamesAsync(), StringComparer.Ordinal);
+        await Assert.That(await CollectionNamesAsync()).Contains(CollectionName);
 
         var repo = CreateRepository();
 
@@ -51,16 +57,16 @@ public sealed class AurMetadataRepositoryMongoTests : AurMetadataRepositoryContr
         var count = await repo.CountAsync(CancellationToken.None);
         var loaded = await repo.LoadAsync(CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.DoesNotContain(CollectionName, collections, StringComparer.Ordinal);
-            Assert.DoesNotContain(PointerCollectionName, collections, StringComparer.Ordinal);
-            Assert.Equal(0, count);
-            Assert.Empty(loaded);
-        });
+            await Assert.That(collections).DoesNotContain(CollectionName);
+            await Assert.That(collections).DoesNotContain(PointerCollectionName);
+            await Assert.That(count).IsEqualTo(0);
+            await Assert.That(loaded).IsEmpty();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task MongoAurMetadataRepository_SecondConstruction_DoesNotRecreateLegacyIndex()
     {
         await SeedLegacyBatchLayoutAsync();
@@ -69,20 +75,20 @@ public sealed class AurMetadataRepositoryMongoTests : AurMetadataRepositoryContr
         // A second construction must be a no-op rather than a crash on the absent legacy index.
         CreateRepository();
 
-        Assert.DoesNotContain(LegacyBatchIndexName, await IndexNamesAsync(), StringComparer.Ordinal);
+        await Assert.That(await IndexNamesAsync()).DoesNotContain(LegacyBatchIndexName);
     }
 
-    [Fact]
+    [Test]
     public async Task SyncAsync_EmptyDelta_CreatesNoCollection()
     {
         var repo = CreateRepository();
 
         await repo.SyncAsync(new AurMetadataDelta([], [], 0), CancellationToken.None);
 
-        Assert.DoesNotContain(CollectionName, await CollectionNamesAsync(), StringComparer.Ordinal);
+        await Assert.That(await CollectionNamesAsync()).DoesNotContain(CollectionName);
     }
 
-    [Fact]
+    [Test]
     public async Task SyncAsync_KeysDocumentsByName_LeavesOnlyTheIdIndex()
     {
         var repo = CreateRepository();
@@ -92,23 +98,23 @@ public sealed class AurMetadataRepositoryMongoTests : AurMetadataRepositoryContr
         var indexNames = await IndexNamesAsync();
         var docs = await RawDocumentsAsync();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // Guards the per-write cost: a secondary index here would be maintained on every upsert.
-            Assert.Equal(["_id_"], indexNames, StringComparer.Ordinal);
-            Assert.NotEmpty(docs);
-            Assert.All(docs, doc =>
+            await Assert.That(indexNames).IsEquivalentTo(["_id_"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(docs).IsNotEmpty();
+            foreach (var doc in docs)
             {
-                Assert.Equal(BsonType.String, doc["_id"].BsonType);
-                Assert.Equal(doc["name"].AsString, doc["_id"].AsString);
-                Assert.False(doc.Contains("batch"));
-            });
-        });
+                await Assert.That(doc["_id"].BsonType).IsEqualTo(BsonType.String);
+                await Assert.That(doc["_id"].AsString).IsEqualTo(doc["name"].AsString);
+                await Assert.That(doc.Contains("batch")).IsFalse();
+            }
+        }
     }
 
     private async Task SeedLegacyBatchLayoutAsync()
     {
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         var db = _client.GetDatabase(_database);
         var legacy = db.GetCollection<BsonDocument>(CollectionName);
 
@@ -135,7 +141,7 @@ public sealed class AurMetadataRepositoryMongoTests : AurMetadataRepositoryContr
 
     private async Task<List<string>> CollectionNamesAsync()
     {
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         using var cursor = await _client.GetDatabase(_database).ListCollectionNamesAsync(cancellationToken: ct);
 
         return [.. await cursor.ToListAsync(ct)];
@@ -143,7 +149,7 @@ public sealed class AurMetadataRepositoryMongoTests : AurMetadataRepositoryContr
 
     private async Task<List<string>> IndexNamesAsync()
     {
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         using var cursor = await _client.GetDatabase(_database)
             .GetCollection<BsonDocument>(CollectionName)
             .Indexes.ListAsync(ct);
@@ -156,6 +162,6 @@ public sealed class AurMetadataRepositoryMongoTests : AurMetadataRepositoryContr
         return await _client.GetDatabase(_database)
             .GetCollection<BsonDocument>(CollectionName)
             .Find(FilterDefinition<BsonDocument>.Empty)
-            .ToListAsync(TestContext.Current.CancellationToken);
+            .ToListAsync(TestContext.Current!.Execution.CancellationToken);
     }
 }

@@ -5,7 +5,7 @@ using System.Text;
 using Atoll.Api.Services.Packages.Persistence;
 using Atoll.Api.Services.Security;
 using Atoll.Api.Tests.Support;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Endpoints;
 
@@ -37,102 +37,102 @@ public sealed class PackageTarballEndpointsTests : IDisposable
         public string Text => Encoding.UTF8.GetString(Content);
     }
 
-    [Fact]
+    [Test]
     public async Task TarballAsync_PendingHeadRevision_ServesTarball()
     {
         await SeedAsync(SecurityStatus.Pending);
 
-        var response = await _client.GetAsync("/v1/packages/pkg/tarball", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/v1/packages/pkg/tarball", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("application/gzip", response.Content.Headers.ContentType?.MediaType);
-        Assert.Equal("pkg-rev-1.tar.gz", response.Content.Headers.ContentDisposition?.FileName);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo("application/gzip");
+        await Assert.That(response.Content.Headers.ContentDisposition?.FileName).IsEqualTo("pkg-rev-1.tar.gz");
 
         var entries = await ReadTarballAsync(response);
-        Assert.Single(entries);
-        Assert.Multiple(() =>
+        await Assert.That(entries).HasSingleItem();
+        using (Assert.Multiple())
         {
-            Assert.Equal("pkg/PKGBUILD", entries[0].Name);
-            Assert.Equal(TarEntryType.RegularFile, entries[0].EntryType);
-            Assert.Equal("pkgname=test\n", entries[0].Text);
-            Assert.Equal(RegularFileMode, entries[0].Mode);
-        });
+            await Assert.That(entries[0].Name).IsEqualTo("pkg/PKGBUILD");
+            await Assert.That(entries[0].EntryType).IsEqualTo(TarEntryType.RegularFile);
+            await Assert.That(entries[0].Text).IsEqualTo("pkgname=test\n");
+            await Assert.That(entries[0].Mode).IsEqualTo(RegularFileMode);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task TarballAsync_FlaggedHeadRevision_ServesTarballWhileContentJsonForbidden()
     {
         await SeedAsync(SecurityStatus.Flagged);
 
-        var tarball = await _client.GetAsync("/v1/packages/pkg/tarball", TestContext.Current.CancellationToken);
-        var contentJson = await _client.GetAsync("/v1/packages/pkg", TestContext.Current.CancellationToken);
+        var tarball = await _client.GetAsync("/v1/packages/pkg/tarball", TestContext.Current!.Execution.CancellationToken);
+        var contentJson = await _client.GetAsync("/v1/packages/pkg", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(HttpStatusCode.OK, tarball.StatusCode);
-            Assert.Equal(HttpStatusCode.Forbidden, contentJson.StatusCode);
-        });
+            await Assert.That(tarball.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(contentJson.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task TarballAsync_PinnedRevision_ServesRequestedRevision()
     {
         await SeedTwoRevisionsAsync(verified: SecurityStatus.Verified, flagged: SecurityStatus.Flagged);
 
-        var flagged = await _client.GetAsync("/v1/packages/pkg/tarball?rev=rev-2", TestContext.Current.CancellationToken);
-        var verified = await _client.GetAsync("/v1/packages/pkg/tarball?rev=rev-1", TestContext.Current.CancellationToken);
+        var flagged = await _client.GetAsync("/v1/packages/pkg/tarball?rev=rev-2", TestContext.Current!.Execution.CancellationToken);
+        var verified = await _client.GetAsync("/v1/packages/pkg/tarball?rev=rev-1", TestContext.Current!.Execution.CancellationToken);
 
-        await Assert.MultipleAsync(async () =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(HttpStatusCode.OK, flagged.StatusCode);
-            Assert.Equal("pkg-rev-2.tar.gz", flagged.Content.Headers.ContentDisposition?.FileName);
-            Assert.Equal("pkgname=test2\n", (await ReadTarballAsync(flagged)).Single().Text);
+            await Assert.That(flagged.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(flagged.Content.Headers.ContentDisposition?.FileName).IsEqualTo("pkg-rev-2.tar.gz");
+            await Assert.That((await ReadTarballAsync(flagged)).Single().Text).IsEqualTo("pkgname=test2\n");
 
-            Assert.Equal(HttpStatusCode.OK, verified.StatusCode);
-            Assert.Equal("pkgname=test\n", (await ReadTarballAsync(verified)).Single().Text);
-        });
+            await Assert.That(verified.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That((await ReadTarballAsync(verified)).Single().Text).IsEqualTo("pkgname=test\n");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task TarballAsync_UnknownRevision_ReturnsNotFoundWithoutHeadFallback()
     {
         await SeedAsync(SecurityStatus.Verified);
 
-        var response = await _client.GetAsync("/v1/packages/pkg/tarball?rev=rev-9", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/v1/packages/pkg/tarball?rev=rev-9", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
     }
 
-    [Fact]
+    [Test]
     public async Task TarballAsync_UnknownPackage_ReturnsNotFound()
     {
-        var response = await _client.GetAsync("/v1/packages/missing/tarball", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/v1/packages/missing/tarball", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
     }
 
-    [Fact]
+    [Test]
     public async Task TarballAsync_ShellScripts_GetSameExecBitsAsClones()
     {
         await _factory.Repository.InsertSeedAsync(Doc("pkg"), SeedRevision("pkg", new Dictionary<string, PackageFile>(StringComparer.Ordinal)
         {
             ["PKGBUILD"] = PackageFileFactory.FromText("pkgname=test\n", size: 13),
             ["helper.sh"] = PackageFileFactory.FromText("#!/bin/sh\necho hi\n", hash: "h2", size: 18)
-        }), TestContext.Current.CancellationToken);
-        await _factory.SecurityRepository.MarkPendingAsync("pkg", "rev-1", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current.CancellationToken);
+        }), TestContext.Current!.Execution.CancellationToken);
+        await _factory.SecurityRepository.MarkPendingAsync("pkg", "rev-1", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current!.Execution.CancellationToken);
 
-        var response = await _client.GetAsync("/v1/packages/pkg/tarball", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/v1/packages/pkg/tarball", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
         var entries = await ReadTarballAsync(response);
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(RegularFileMode, entries.Single(e => string.Equals(e.Name, "pkg/PKGBUILD", StringComparison.Ordinal)).Mode);
-            Assert.Equal(ExecutableFileMode, entries.Single(e => string.Equals(e.Name, "pkg/helper.sh", StringComparison.Ordinal)).Mode);
-        });
+            await Assert.That(entries.Single(e => string.Equals(e.Name, "pkg/PKGBUILD", StringComparison.Ordinal)).Mode).IsEqualTo(RegularFileMode);
+            await Assert.That(entries.Single(e => string.Equals(e.Name, "pkg/helper.sh", StringComparison.Ordinal)).Mode).IsEqualTo(ExecutableFileMode);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task TarballAsync_BinaryFile_PreservesRawBytes()
     {
         byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01, 0xFF];
@@ -140,19 +140,19 @@ public sealed class PackageTarballEndpointsTests : IDisposable
         {
             ["PKGBUILD"] = PackageFileFactory.FromText("pkgname=test\n", size: 13),
             ["icon64.png"] = PackageFileFactory.FromBytes(png)
-        }), TestContext.Current.CancellationToken);
+        }), TestContext.Current!.Execution.CancellationToken);
         await _factory.SecurityRepository.ScanRevisionAsync("pkg", "rev-1", SecurityStatus.Verified);
 
-        var response = await _client.GetAsync("/v1/packages/pkg/tarball", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/v1/packages/pkg/tarball", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
         var entries = await ReadTarballAsync(response);
-        Assert.Equal(png, entries.Single(e => string.Equals(e.Name, "pkg/icon64.png", StringComparison.Ordinal)).Content);
+        await Assert.That(entries.Single(e => string.Equals(e.Name, "pkg/icon64.png", StringComparison.Ordinal)).Content).IsEquivalentTo(png, CollectionOrdering.Matching);
     }
 
     private async Task SeedAsync(SecurityStatus status)
     {
-        await _factory.Repository.InsertSeedAsync(Doc("pkg"), SeedRevision("pkg"), TestContext.Current.CancellationToken);
+        await _factory.Repository.InsertSeedAsync(Doc("pkg"), SeedRevision("pkg"), TestContext.Current!.Execution.CancellationToken);
         await _factory.SecurityRepository.ScanRevisionAsync("pkg", "rev-1", status);
     }
 
@@ -172,10 +172,10 @@ public sealed class PackageTarballEndpointsTests : IDisposable
             }
         };
 
-        await _factory.Repository.InsertSeedAsync(Doc("pkg"), SeedRevision("pkg"), TestContext.Current.CancellationToken);
-        await _factory.Repository.AppendRevisionAsync("pkg", rev2, 10, TestContext.Current.CancellationToken);
-        await _factory.SecurityRepository.MarkPendingAsync("pkg", "rev-1", false, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current.CancellationToken);
-        await _factory.SecurityRepository.MarkPendingAsync("pkg", "rev-2", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current.CancellationToken);
+        await _factory.Repository.InsertSeedAsync(Doc("pkg"), SeedRevision("pkg"), TestContext.Current!.Execution.CancellationToken);
+        await _factory.Repository.AppendRevisionAsync("pkg", rev2, 10, TestContext.Current!.Execution.CancellationToken);
+        await _factory.SecurityRepository.MarkPendingAsync("pkg", "rev-1", false, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current!.Execution.CancellationToken);
+        await _factory.SecurityRepository.MarkPendingAsync("pkg", "rev-2", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current!.Execution.CancellationToken);
         await _factory.SecurityRepository.CompleteScanAsync("pkg", verified);
         await _factory.SecurityRepository.CompleteScanAsync("pkg", flagged);
     }
@@ -223,16 +223,16 @@ public sealed class PackageTarballEndpointsTests : IDisposable
 
     private static async Task<List<TarEntryData>> ReadTarballAsync(HttpResponseMessage response)
     {
-        var bytes = await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+        var bytes = await response.Content.ReadAsByteArrayAsync(TestContext.Current!.Execution.CancellationToken);
         await using var gzip = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress);
         await using var tar = new TarReader(gzip);
 
         var entries = new List<TarEntryData>();
-        while (await tar.GetNextEntryAsync(cancellationToken: TestContext.Current.CancellationToken) is { } entry)
+        while (await tar.GetNextEntryAsync(cancellationToken: TestContext.Current!.Execution.CancellationToken) is { } entry)
         {
             if (entry.DataStream is not { } data) continue;
             using var buffer = new MemoryStream();
-            await data.CopyToAsync(buffer, TestContext.Current.CancellationToken);
+            await data.CopyToAsync(buffer, TestContext.Current!.Execution.CancellationToken);
             entries.Add(new TarEntryData(entry.Name, entry.Mode, entry.EntryType, buffer.ToArray()));
         }
 

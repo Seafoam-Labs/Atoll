@@ -1,31 +1,30 @@
 using Atoll.Api.Components;
-using Xunit;
 
 namespace Atoll.Api.Tests.Ui;
 
 public class FileViewerTests
 {
-    [Theory]
-    [InlineData("PKGBUILD", "pkgbuild")]
-    [InlineData("post-install.install", "bash")]
-    [InlineData(".SRCINFO", "ini")]
-    [InlineData("Makefile", "makefile")]
-    [InlineData("src/main.py", "python")]
-    [InlineData("fixes.patch", "diff")]
-    [InlineData("org.example.desktop", "ini")]
-    [InlineData("20-atool.hook", "ini")]
-    [InlineData("99-udev.rules", "ini")]
-    [InlineData("Pipfile", "ini")]
-    [InlineData(".editorconfig", "ini")]
-    [InlineData("LICENSE", "plaintext")]
-    [InlineData(".gitignore", "plaintext")]
-    [InlineData("README.txt", "plaintext")]
-    [InlineData("nested/dir/Dockerfile", null)]
-    [InlineData("image.bin", null)]
-    [InlineData("", null)]
-    [InlineData(null, null)]
-    public void MapLanguage_FilesCommonInAurPackages_ReturnsPinnedLanguages(string? path, string? expected)
+    [Test]
+    [Arguments("PKGBUILD", "pkgbuild")]
+    [Arguments("post-install.install", "bash")]
+    [Arguments(".SRCINFO", "ini")]
+    [Arguments("Makefile", "makefile")]
+    [Arguments("src/main.py", "python")]
+    [Arguments("fixes.patch", "diff")]
+    [Arguments("org.example.desktop", "ini")]
+    [Arguments("20-atool.hook", "ini")]
+    [Arguments("99-udev.rules", "ini")]
+    [Arguments("Pipfile", "ini")]
+    [Arguments(".editorconfig", "ini")]
+    [Arguments("LICENSE", "plaintext")]
+    [Arguments(".gitignore", "plaintext")]
+    [Arguments("README.txt", "plaintext")]
+    [Arguments("nested/dir/Dockerfile", null)]
+    [Arguments("image.bin", null)]
+    [Arguments("", null)]
+    [Arguments(null, null)]
+    public async Task MapLanguage_FilesCommonInAurPackages_ReturnsPinnedLanguages(string? path, string? expected)
     {
-        Assert.Equal(expected, FileViewer.MapLanguage(path));
+        await Assert.That(FileViewer.MapLanguage(path)).IsEqualTo(expected);
     }
 }

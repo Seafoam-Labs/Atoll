@@ -5,7 +5,7 @@ using Atoll.Api.Services.Packages.Persistence;
 using Atoll.Api.Tests.Support;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Packages;
 
@@ -19,8 +19,8 @@ public class PackageSnapshotFactoryTests
         0x00, 0xFF, 0xFE, 0x80, 0x41, 0x42
     ];
 
-    [Fact]
-    public void Create_Utf8Content_MeasuresSizeAndHashOverEncodedBytes()
+    [Test]
+    public async Task Create_Utf8Content_MeasuresSizeAndHashOverEncodedBytes()
     {
         var content = "héllo → 🌍";
         var name = "ünïcode.txt";
@@ -33,17 +33,17 @@ public class PackageSnapshotFactoryTests
         var file = snapshot.Content.Files[name];
         var expectedHash = $"sha256:{Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant()}";
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(bytes.Length, file.Size);
-            Assert.NotEqual(content.Length, file.Size);
-            Assert.Equal(bytes, file.Content);
-            Assert.Equal(expectedHash, file.Hash);
-        });
+            await Assert.That(file.Size).IsEqualTo(bytes.Length);
+            await Assert.That(file.Size).IsNotEqualTo(content.Length);
+            await Assert.That(file.Content).IsEquivalentTo(bytes, CollectionOrdering.Matching);
+            await Assert.That(file.Hash).IsEqualTo(expectedHash);
+        }
     }
 
-    [Fact]
-    public void Create_InvalidUtf8Content_PreservesRawBytesAndHashesThemDirectly()
+    [Test]
+    public async Task Create_InvalidUtf8Content_PreservesRawBytesAndHashesThemDirectly()
     {
         var snapshot = PackageSnapshotFactory.Create(
             "burpsuite",
@@ -53,18 +53,18 @@ public class PackageSnapshotFactoryTests
         var file = snapshot.Content.Files["icon64.png"];
         var expectedHash = $"sha256:{Convert.ToHexString(SHA256.HashData(PngLikePayload)).ToLowerInvariant()}";
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(PngLikePayload.Length, file.Size);
-            Assert.Equal(PngLikePayload, file.ContentBytes);
-            Assert.Equal(PngLikePayload, file.Content);
-            Assert.Equal(expectedHash, file.Hash);
-            Assert.Equal(-1, file.Content.AsSpan().IndexOf("\uFFFD"u8));
-        });
+            await Assert.That(file.Size).IsEqualTo(PngLikePayload.Length);
+            await Assert.That(file.ContentBytes).IsEquivalentTo(PngLikePayload, CollectionOrdering.Matching);
+            await Assert.That(file.Content).IsEquivalentTo(PngLikePayload, CollectionOrdering.Matching);
+            await Assert.That(file.Hash).IsEqualTo(expectedHash);
+            await Assert.That(file.Content.AsSpan().IndexOf("\uFFFD"u8)).IsEqualTo(-1);
+        }
     }
 
-    [Fact]
-    public void Create_TextRevision_ProducesThePinnedPreFixRevisionId()
+    [Test]
+    public async Task Create_TextRevision_ProducesThePinnedPreFixRevisionId()
     {
         // Pins the existing revision-id format: changing it would rewrite every package's
         // history. The value was computed with the pre-fix string-based factory.
@@ -72,11 +72,11 @@ public class PackageSnapshotFactoryTests
             "shelly", TestFiles.Text(("PKGBUILD", "pkgname=shelly\n")),
             DefaultMaxFileBytes, "aur", "seed from AUR");
 
-        Assert.Equal("917327d5b73d8f15e7617d797cffc2544077ba870d75b202d1e86f1a6615eabd", snapshot.RevisionId);
+        await Assert.That(snapshot.RevisionId).IsEqualTo("917327d5b73d8f15e7617d797cffc2544077ba870d75b202d1e86f1a6615eabd");
     }
 
-    [Fact]
-    public void Create_ReorderedFiles_ProducesDeterministicRevisionId()
+    [Test]
+    public async Task Create_ReorderedFiles_ProducesDeterministicRevisionId()
     {
         var first = TestFiles.Text(("a.txt", "one"), ("b.txt", "two"), ("c.txt", "three"));
         var reordered = TestFiles.Text(("c.txt", "three"), ("a.txt", "one"), ("b.txt", "two"));
@@ -86,40 +86,40 @@ public class PackageSnapshotFactoryTests
         var snapshot2 = PackageSnapshotFactory.Create("pkg", reordered, DefaultMaxFileBytes, "aur", "seed from AUR");
         var snapshot3 = PackageSnapshotFactory.Create("pkg", changed, DefaultMaxFileBytes, "aur", "seed from AUR");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(snapshot1.RevisionId, snapshot2.RevisionId);
-            Assert.NotEqual(snapshot1.RevisionId, snapshot3.RevisionId, StringComparer.Ordinal);
-            Assert.Matches("^[0-9a-f]{64}$", snapshot1.RevisionId);
-        });
+            await Assert.That(snapshot2.RevisionId).IsEqualTo(snapshot1.RevisionId);
+            await Assert.That(snapshot3.RevisionId).IsNotEqualTo(snapshot1.RevisionId);
+            await Assert.That(snapshot1.RevisionId).Matches("^[0-9a-f]{64}$");
+        }
     }
 
-    [Fact]
-    public void Create_Snapshot_PopulatesContentAndMetadataDocuments()
+    [Test]
+    public async Task Create_Snapshot_PopulatesContentAndMetadataDocuments()
     {
         var snapshot = PackageSnapshotFactory.Create(
             "shelly", TestFiles.Text(("PKGBUILD", "pkgname=shelly\n")),
             DefaultMaxFileBytes, "aur", "seed from AUR");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal($"shelly:{snapshot.RevisionId}", snapshot.Content.Id);
-            Assert.Equal("shelly", snapshot.Content.PackageName);
-            Assert.Equal(snapshot.RevisionId, snapshot.Content.RevisionId);
-            Assert.Equal("aur", snapshot.Content.Author);
-            Assert.Equal("seed from AUR", snapshot.Content.Message);
-            Assert.Equal(snapshot.CreatedAt, snapshot.Content.CreatedAt);
-            Assert.Equivalent(new[] { "PKGBUILD" }, snapshot.Content.Files.Keys, strict: true);
-            Assert.Equal(snapshot.RevisionId, snapshot.Metadata.RevisionId);
-            Assert.Equal(snapshot.CreatedAt, snapshot.Metadata.CreatedAt);
-            Assert.Equal("aur", snapshot.Metadata.Author);
-            Assert.Equal("seed from AUR", snapshot.Metadata.Message);
-            Assert.Equal(DateTimeOffset.UtcNow, snapshot.CreatedAt, TimeSpan.FromMinutes(5));
-        });
+            await Assert.That(snapshot.Content.Id).IsEqualTo($"shelly:{snapshot.RevisionId}");
+            await Assert.That(snapshot.Content.PackageName).IsEqualTo("shelly");
+            await Assert.That(snapshot.Content.RevisionId).IsEqualTo(snapshot.RevisionId);
+            await Assert.That(snapshot.Content.Author).IsEqualTo("aur");
+            await Assert.That(snapshot.Content.Message).IsEqualTo("seed from AUR");
+            await Assert.That(snapshot.Content.CreatedAt).IsEqualTo(snapshot.CreatedAt);
+            await Assert.That(snapshot.Content.Files.Keys).IsEquivalentTo(new[] { "PKGBUILD" });
+            await Assert.That(snapshot.Metadata.RevisionId).IsEqualTo(snapshot.RevisionId);
+            await Assert.That(snapshot.Metadata.CreatedAt).IsEqualTo(snapshot.CreatedAt);
+            await Assert.That(snapshot.Metadata.Author).IsEqualTo("aur");
+            await Assert.That(snapshot.Metadata.Message).IsEqualTo("seed from AUR");
+            await Assert.That(snapshot.CreatedAt).IsEqualTo(DateTimeOffset.UtcNow).Within(TimeSpan.FromMinutes(5));
+        }
     }
 
-    [Fact]
-    public void Create_SerializedRevision_WritesContentBytesAndNoLegacyContent()
+    [Test]
+    public async Task Create_SerializedRevision_WritesContentBytesAndNoLegacyContent()
     {
         var snapshot = PackageSnapshotFactory.Create(
             "burpsuite",
@@ -129,20 +129,20 @@ public class PackageSnapshotFactoryTests
         var bson = snapshot.Content.ToBsonDocument();
         var file = bson["files"].AsBsonDocument["icon64.png"].AsBsonDocument;
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.True(file.Contains("contentBytes"));
-            Assert.False(file.Contains("content"));
-            Assert.Equal(BsonType.Binary, file["contentBytes"].BsonType);
-            Assert.Equal(PngLikePayload, file["contentBytes"].AsByteArray);
-        });
+            await Assert.That(file.Contains("contentBytes")).IsTrue();
+            await Assert.That(file.Contains("content")).IsFalse();
+            await Assert.That(file["contentBytes"].BsonType).IsEqualTo(BsonType.Binary);
+            await Assert.That(file["contentBytes"].AsByteArray).IsEquivalentTo(PngLikePayload, CollectionOrdering.Matching);
+        }
 
         var roundTripped = BsonSerializer.Deserialize<PackageRevisionContentDocument>(bson);
-        Assert.Equal(PngLikePayload, roundTripped.Files["icon64.png"].Content);
+        await Assert.That(roundTripped.Files["icon64.png"].Content).IsEquivalentTo(PngLikePayload, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Deserialize_LegacyContentString_ReEncodesToTheSameBytes()
+    [Test]
+    public async Task Deserialize_LegacyContentString_ReEncodesToTheSameBytes()
     {
         var content = "pkgname=shelly\n";
         var bytes = Encoding.UTF8.GetBytes(content);
@@ -167,58 +167,52 @@ public class PackageSnapshotFactoryTests
         var document = BsonSerializer.Deserialize<PackageRevisionContentDocument>(legacy);
         var file = document.Files["PKGBUILD"];
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Null(file.ContentBytes);
-            Assert.Equal(content, file.ContentText);
-            Assert.Equal(bytes, file.Content);
-            Assert.Equal(bytes.Length, file.Size);
-            Assert.Equal(hash, file.Hash);
-        });
+            await Assert.That(file.ContentBytes).IsNull();
+            await Assert.That(file.ContentText).IsEqualTo(content);
+            await Assert.That(file.Content).IsEquivalentTo(bytes, CollectionOrdering.Matching);
+            await Assert.That(file.Size).IsEqualTo(bytes.Length);
+            await Assert.That(file.Hash).IsEqualTo(hash);
+        }
     }
 
-    [Fact]
-    public void Create_FileExactlyAtPerFileLimit_Accepts()
+    [Test]
+    public async Task Create_FileExactlyAtPerFileLimit_Accepts()
     {
         var snapshot = PackageSnapshotFactory.Create(
             "pkg", TestFiles.Text(("a.txt", new string('a', 10))), 10, "aur", "seed from AUR");
 
-        Assert.Equal(10, snapshot.Content.Files["a.txt"].Size);
+        await Assert.That(snapshot.Content.Files["a.txt"].Size).IsEqualTo(10);
     }
 
-    [Fact]
-    public void Create_FileOverPerFileLimit_Rejects()
+    [Test]
+    public async Task Create_FileOverPerFileLimit_Rejects()
     {
-        var ex = Assert.Throws<InvalidOperationException>(() => PackageSnapshotFactory.Create(
+        var ex = Assert.ThrowsExactly<InvalidOperationException>(() => PackageSnapshotFactory.Create(
             "pkg", TestFiles.Text(("big.txt", new string('a', 11))), 10, "aur", "seed from AUR"));
 
-        Assert.Equal(
-            "File 'big.txt' is 11 bytes which exceeds the per-file limit of 10 bytes.",
-            ex.Message);
+        await Assert.That(ex.Message).IsEqualTo("File 'big.txt' is 11 bytes which exceeds the per-file limit of 10 bytes.");
     }
 
-    [Fact]
-    public void Create_BinaryFileOverPerFileLimit_RejectsOnRawByteCount()
+    [Test]
+    public async Task Create_BinaryFileOverPerFileLimit_RejectsOnRawByteCount()
     {
         var oversized = Enumerable.Repeat((byte)0xFF, 11).ToArray();
 
-        var ex = Assert.Throws<InvalidOperationException>(() => PackageSnapshotFactory.Create(
+        var ex = Assert.ThrowsExactly<InvalidOperationException>(() => PackageSnapshotFactory.Create(
             "pkg", new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["icon.png"] = oversized },
             10, "aur", "seed from AUR"));
 
-        Assert.Equal(
-            "File 'icon.png' is 11 bytes which exceeds the per-file limit of 10 bytes.",
-            ex.Message);
+        await Assert.That(ex.Message).IsEqualTo("File 'icon.png' is 11 bytes which exceeds the per-file limit of 10 bytes.");
     }
 
-    [Fact]
-    public void Create_MultiByteContentOverPerFileLimit_RejectsOnUtf8Bytes()
+    [Test]
+    public async Task Create_MultiByteContentOverPerFileLimit_RejectsOnUtf8Bytes()
     {
-        var ex = Assert.Throws<InvalidOperationException>(() => PackageSnapshotFactory.Create(
+        var ex = Assert.ThrowsExactly<InvalidOperationException>(() => PackageSnapshotFactory.Create(
             "pkg", TestFiles.Text(("a.txt", "🌍🌍")), 7, "aur", "seed from AUR"));
 
-        Assert.Equal(
-            "File 'a.txt' is 8 bytes which exceeds the per-file limit of 7 bytes.",
-            ex.Message);
+        await Assert.That(ex.Message).IsEqualTo("File 'a.txt' is 8 bytes which exceeds the per-file limit of 7 bytes.");
     }
 }

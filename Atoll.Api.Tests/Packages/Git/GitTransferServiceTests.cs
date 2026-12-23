@@ -1,3 +1,4 @@
+using System.IO;
 using System.Globalization;
 using System.Text;
 using Atoll.Api.Services.Packages;
@@ -11,12 +12,12 @@ using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Packages.Git;
 
-[Trait("Category", "RequiresGit")]
-public sealed class GitTransferServiceTests : IAsyncLifetime
+[Property("Category", "RequiresGit")]
+public sealed class GitTransferServiceTests
 {
     private static readonly IReadOnlyDictionary<string, byte[]> SampleFiles =
         new Dictionary<string, string>(StringComparer.Ordinal)
@@ -24,12 +25,6 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
             ["PKGBUILD"] = "pkgname=shelly\npkgver=1.0\n",
             [".SRCINFO"] = "pkgname = shelly\n"
         }.AsByteFiles();
-
-    private static async Task<bool> GitIsAvailableAsync()
-    {
-        var (exitCode, _) = await GitClient.TryExecuteAsync(["--version"], CancellationToken.None);
-        return exitCode == 0;
-    }
 
     private static (GitTransferService git, PackageService packages, GitRepositoryCache cache, IPackageSecurityRepository security, string reposRoot)
         CreateServices()
@@ -49,17 +44,14 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
         return (git, packages, cache, security, reposRoot);
     }
 
-    public async ValueTask InitializeAsync()
+    [Before(Test)]
+    public async Task InitializeAsync()
     {
-        Assert.SkipUnless(await GitIsAvailableAsync(), "git binary is required for these tests");
+        if (!await GitTestAvailability.IsAvailableAsync())
+            Skip.Test("git binary is required for these tests");
     }
 
-    public ValueTask DisposeAsync()
-    {
-        return ValueTask.CompletedTask;
-    }
-
-    [Fact]
+    [Test]
     public async Task AdvertiseRefsAsync_UnknownPackage_ReturnsNotFound()
     {
         var (git, _, _, _, reposRoot) = CreateServices();
@@ -67,8 +59,8 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
         {
             using var output = new MemoryStream();
             var result = await git.AdvertiseRefsAsync("missing", output, CancellationToken.None);
-            Assert.IsType<GitTransferResult.NotFound>(result, exactMatch: false);
-            Assert.Equal(0, output.Length);
+            await Assert.That(result).IsAssignableTo<GitTransferResult.NotFound>();
+            await Assert.That(output.Length).IsEqualTo(0);
         }
         finally
         {
@@ -76,7 +68,7 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task UploadPackAsync_UnknownPackage_ReturnsNotFound()
     {
         var (git, _, _, _, reposRoot) = CreateServices();
@@ -85,7 +77,7 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
             using var input = new MemoryStream();
             using var output = new MemoryStream();
             var result = await git.UploadPackAsync("missing", input, output, CancellationToken.None);
-            Assert.IsType<GitTransferResult.NotFound>(result, exactMatch: false);
+            await Assert.That(result).IsAssignableTo<GitTransferResult.NotFound>();
         }
         finally
         {
@@ -93,7 +85,7 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task AdvertiseRefsAsync_SeededPackage_WritesPktLinePreludeAndRefs()
     {
         var (git, packages, _, security, reposRoot) = CreateServices();
@@ -105,15 +97,15 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
             using var output = new MemoryStream();
             var result = await git.AdvertiseRefsAsync("shelly", output, CancellationToken.None);
 
-            Assert.IsType<GitTransferResult.Ok>(result, exactMatch: false);
+            await Assert.That(result).IsAssignableTo<GitTransferResult.Ok>();
 
             output.Position = 0;
             using var reader = new StreamReader(output, leaveOpen: false);
-            var body = await reader.ReadToEndAsync(TestContext.Current.CancellationToken);
+            var body = await reader.ReadToEndAsync(TestContext.Current!.Execution.CancellationToken);
 
-            Assert.StartsWith("001e# service=git-upload-pack\n", body, StringComparison.Ordinal);
-            Assert.Contains("HEAD", body, StringComparison.Ordinal);
-            Assert.Contains("refs/heads/main", body, StringComparison.Ordinal);
+            await Assert.That(body).StartsWith("001e# service=git-upload-pack\n");
+            await Assert.That(body).Contains("HEAD");
+            await Assert.That(body).Contains("refs/heads/main");
         }
         finally
         {
@@ -121,7 +113,7 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task EnsureRepositoryAsync_SeededPackage_ClonesWithExpectedFiles()
     {
         var (git, packages, cache, security, reposRoot) = CreateServices();
@@ -134,7 +126,7 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
             using var advOutput = new MemoryStream();
             await git.AdvertiseRefsAsync("shelly", advOutput, CancellationToken.None);
 
-            await cache.EnsureRepositoryAsync("shelly", TestContext.Current.CancellationToken);
+            await cache.EnsureRepositoryAsync("shelly", TestContext.Current!.Execution.CancellationToken);
             var gitDir = cache.GetRepositoryPath("shelly")!;
             string[] args = ["clone", "--quiet", gitDir, cloneDir];
             await GitClient.ExecuteAsync(Directory.GetCurrentDirectory(), args, null, null, CancellationToken.None);
@@ -142,8 +134,8 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
             foreach (var (name, content) in SampleFiles)
             {
                 var fullPath = Path.Combine(cloneDir, name);
-                Assert.True(File.Exists(fullPath), $"missing {name}");
-                Assert.Equal(content, await File.ReadAllBytesAsync(fullPath, TestContext.Current.CancellationToken));
+                await Assert.That(File.Exists(fullPath)).IsTrue().Because($"missing {name}");
+                await Assert.That(await File.ReadAllBytesAsync(fullPath, TestContext.Current!.Execution.CancellationToken)).IsEquivalentTo(content, CollectionOrdering.Matching);
             }
         }
         finally
@@ -153,7 +145,7 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task UploadPackAsync_WantRequest_ReturnsOkWithBody()
     {
         var (git, packages, _, security, reposRoot) = CreateServices();
@@ -165,17 +157,17 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
             using var adv = new MemoryStream();
             await git.AdvertiseRefsAsync("shelly", adv, CancellationToken.None);
             adv.Position = 0;
-            var advText = await new StreamReader(adv).ReadToEndAsync(TestContext.Current.CancellationToken);
+            var advText = await new StreamReader(adv).ReadToEndAsync(TestContext.Current!.Execution.CancellationToken);
             var sha = ExtractHeadSha(advText);
-            Assert.NotNull(sha);
+            await Assert.That(sha).IsNotNull();
 
             var requestBody = EncodePacketLine($"want {sha}\n") + "0000" + EncodePacketLine("done\n");
             using var input = new MemoryStream(Encoding.ASCII.GetBytes(requestBody));
             using var output = new MemoryStream();
 
             var result = await git.UploadPackAsync("shelly", input, output, CancellationToken.None);
-            Assert.IsType<GitTransferResult.Ok>(result, exactMatch: false);
-            Assert.True(output.Length > 0, "expected upload-pack response body");
+            await Assert.That(result).IsAssignableTo<GitTransferResult.Ok>();
+            await Assert.That(output.Length > 0).IsTrue().Because("expected upload-pack response body");
         }
         finally
         {
@@ -183,7 +175,7 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task UploadPackAsync_UnknownWant_ReturnsProtocolErrPacket()
     {
         var (git, packages, _, security, reposRoot) = CreateServices();
@@ -199,10 +191,8 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
 
             var result = await git.UploadPackAsync("shelly", input, output, CancellationToken.None);
 
-            Assert.IsType<GitTransferResult.Ok>(result, exactMatch: false);
-            Assert.Equal(
-                EncodePacketLine($"ERR upload-pack: not our ref {bogus}"),
-                Encoding.ASCII.GetString(output.ToArray()));
+            await Assert.That(result).IsAssignableTo<GitTransferResult.Ok>();
+            await Assert.That(Encoding.ASCII.GetString(output.ToArray())).IsEqualTo(EncodePacketLine($"ERR upload-pack: not our ref {bogus}"));
         }
         finally
         {
@@ -210,7 +200,7 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task UploadPackAsync_FlushOnlyBody_ReturnsEmptyOk()
     {
         var (git, packages, _, security, reposRoot) = CreateServices();
@@ -224,8 +214,8 @@ public sealed class GitTransferServiceTests : IAsyncLifetime
 
             var result = await git.UploadPackAsync("shelly", input, output, CancellationToken.None);
 
-            Assert.IsType<GitTransferResult.Ok>(result, exactMatch: false);
-            Assert.Equal(0, output.Length);
+            await Assert.That(result).IsAssignableTo<GitTransferResult.Ok>();
+            await Assert.That(output.Length).IsEqualTo(0);
         }
         finally
         {

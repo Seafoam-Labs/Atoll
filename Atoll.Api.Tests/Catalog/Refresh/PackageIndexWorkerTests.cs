@@ -12,7 +12,7 @@ using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Catalog.Refresh;
 
@@ -22,7 +22,7 @@ public class PackageIndexWorkerTests
     // while the prewarm stays in focus.
     private static readonly byte[] InvalidPayload = [0x01, 0x02, 0x03, 0x04];
 
-    [Fact]
+    [Test]
     public async Task StartAsync_PrewarmsCatalogSnapshotAndRankerNames()
     {
         var packages = new SeededNamesPackageService([]);
@@ -37,19 +37,19 @@ public class PackageIndexWorkerTests
             catalog, packages, new MetadataRefreshMetricPublisher(TextWriter.Null),
             NullLogger<PackageIndexWorker>.Instance);
 
-        await worker.StartAsync(TestContext.Current.CancellationToken);
+        await worker.StartAsync(TestContext.Current!.Execution.CancellationToken);
         await WaitForPrewarmAsync(packages, expectedCalls: 1);
-        await worker.StopAsync(TestContext.Current.CancellationToken);
+        await worker.StopAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // The first list builds the catalog snapshot, the prewarm call is the ranker name list.
-            Assert.Equal(1, packages.ListCalls);
-            Assert.Equal(1, packages.PrewarmCalls);
-        });
+            await Assert.That(packages.ListCalls).IsEqualTo(1);
+            await Assert.That(packages.PrewarmCalls).IsEqualTo(1);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_RefreshSwap_WarmsCachesAgainWithoutRescanningSnapshot()
     {
         var packages = new SeededNamesPackageService([]);
@@ -65,19 +65,19 @@ public class PackageIndexWorkerTests
             catalog, packages, new MetadataRefreshMetricPublisher(TextWriter.Null),
             NullLogger<PackageIndexWorker>.Instance);
 
-        await worker.StartAsync(TestContext.Current.CancellationToken);
+        await worker.StartAsync(TestContext.Current!.Execution.CancellationToken);
         await WaitForPrewarmAsync(packages, expectedCalls: 2);
-        await worker.StopAsync(TestContext.Current.CancellationToken);
+        await worker.StopAsync(TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // The second warm follows the swap; the snapshot survives it as a cache hit.
-            Assert.Equal(1, packages.ListCalls);
-            Assert.Equal(2, packages.PrewarmCalls);
-        });
+            await Assert.That(packages.ListCalls).IsEqualTo(1);
+            await Assert.That(packages.PrewarmCalls).IsEqualTo(2);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RefreshAndWarmAsync_RefreshedNotModifiedAndFailedCycles_WarmExceptOnFailure()
     {
         var packages = new SeededNamesPackageService([]);
@@ -98,7 +98,7 @@ public class PackageIndexWorkerTests
             catalog, packages, new MetadataRefreshMetricPublisher(TextWriter.Null),
             NullLogger<PackageIndexWorker>.Instance);
 
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         var outcomes = new[]
         {
             await worker.RefreshAndWarmAsync(ct),
@@ -106,23 +106,21 @@ public class PackageIndexWorkerTests
             await worker.RefreshAndWarmAsync(ct)
         };
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(
-                [
+            await Assert.That(outcomes).IsEquivalentTo([
                     PackageIndexRefreshOutcome.Refreshed,
                     PackageIndexRefreshOutcome.NotModified,
                     PackageIndexRefreshOutcome.Failed
-                ],
-                outcomes);
-            Assert.Equal(2, packages.PrewarmCalls);
+                ], CollectionOrdering.Matching);
+            await Assert.That(packages.PrewarmCalls).IsEqualTo(2);
 
             // The unchanged cycle re-reads the snapshot from the cache instead of rescanning for it.
-            Assert.Equal(1, packages.ListCalls);
-        });
+            await Assert.That(packages.ListCalls).IsEqualTo(1);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RefreshAndWarmAsync_PublishesFailureThenSuccess()
     {
         var packages = new SeededNamesPackageService([]);
@@ -142,22 +140,22 @@ public class PackageIndexWorkerTests
             catalog, packages, new MetadataRefreshMetricPublisher(output),
             NullLogger<PackageIndexWorker>.Instance);
 
-        var ct = TestContext.Current.CancellationToken;
-        Assert.Equal(PackageIndexRefreshOutcome.Failed, await worker.RefreshAndWarmAsync(ct));
-        Assert.Equal(PackageIndexRefreshOutcome.Refreshed, await worker.RefreshAndWarmAsync(ct));
+        var ct = TestContext.Current!.Execution.CancellationToken;
+        await Assert.That(await worker.RefreshAndWarmAsync(ct)).IsEqualTo(PackageIndexRefreshOutcome.Failed);
+        await Assert.That(await worker.RefreshAndWarmAsync(ct)).IsEqualTo(PackageIndexRefreshOutcome.Refreshed);
 
         var lines = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(2, lines.Length);
+        await Assert.That(lines.Length).IsEqualTo(2);
 
         using var failure = JsonDocument.Parse(lines[0]);
         using var success = JsonDocument.Parse(lines[1]);
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(1, failure.RootElement.GetProperty("RefreshConsecutiveFailures").GetInt64());
-            Assert.Equal("Failed", failure.RootElement.GetProperty("Outcome").GetString());
-            Assert.Equal(0, success.RootElement.GetProperty("RefreshConsecutiveFailures").GetInt64());
-            Assert.Equal("Refreshed", success.RootElement.GetProperty("Outcome").GetString());
-        });
+            await Assert.That(failure.RootElement.GetProperty("RefreshConsecutiveFailures").GetInt64()).IsEqualTo(1);
+            await Assert.That(failure.RootElement.GetProperty("Outcome").GetString()).IsEqualTo("Failed");
+            await Assert.That(success.RootElement.GetProperty("RefreshConsecutiveFailures").GetInt64()).IsEqualTo(0);
+            await Assert.That(success.RootElement.GetProperty("Outcome").GetString()).IsEqualTo("Refreshed");
+        }
     }
 
     private static PackageIndexUpdater CreateUpdater(PackageIndexStore store, HttpMessageHandler handler)
@@ -213,7 +211,7 @@ public class PackageIndexWorkerTests
         while (DateTime.UtcNow < deadline)
         {
             if (packages.PrewarmCalls >= expectedCalls) return;
-            await Task.Delay(20, TestContext.Current.CancellationToken);
+            await Task.Delay(20, TestContext.Current!.Execution.CancellationToken);
         }
 
         Assert.Fail($"The worker did not prewarm the caches {expectedCalls} time(s) within {timeoutMs} ms.");

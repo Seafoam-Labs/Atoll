@@ -1,3 +1,4 @@
+using System.IO;
 using Atoll.Api.Services.Security;
 using Atoll.Api.Services.Packages;
 using Atoll.Api.Services.Git;
@@ -7,7 +8,6 @@ using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit;
 
 namespace Atoll.Api.Tests.Catalog.Refresh;
 
@@ -20,7 +20,7 @@ public class UpstreamPackageReconcilerTests
             [".SRCINFO"] = "pkgname = demo\n"
         }.AsByteFiles();
 
-    [Fact]
+    [Test]
     public async Task ReconcileAsync_NamesAbsentUpstream_DeletesPackageAndDerivedState()
     {
         var repository = new InMemoryPackageRepository();
@@ -45,21 +45,21 @@ public class UpstreamPackageReconcilerTests
             await service.SeedFilesAsync("removed", Files);
             var removedRepo = cache.GetRepositoryPath("removed")!;
             Directory.CreateDirectory(removedRepo);
-            await File.WriteAllTextAsync(Path.Combine(removedRepo, "HEAD"), "stale", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(removedRepo, "HEAD"), "stale", TestContext.Current!.Execution.CancellationToken);
 
             var deleted = await reconciler.ReconcileAsync(["kept"], 0, CancellationToken.None);
-            var keptExists = await repository.ExistsAsync("kept", TestContext.Current.CancellationToken);
-            var removedExists = await repository.ExistsAsync("removed", TestContext.Current.CancellationToken);
-            var removedScans = await security.ListForPackageAsync("removed", TestContext.Current.CancellationToken);
+            var keptExists = await repository.ExistsAsync("kept", TestContext.Current!.Execution.CancellationToken);
+            var removedExists = await repository.ExistsAsync("removed", TestContext.Current!.Execution.CancellationToken);
+            var removedScans = await security.ListForPackageAsync("removed", TestContext.Current!.Execution.CancellationToken);
 
-            Assert.Multiple(() =>
+            using (Assert.Multiple())
             {
-                Assert.Equal(1, deleted);
-                Assert.True(keptExists);
-                Assert.False(removedExists);
-                Assert.Empty(removedScans);
-                Assert.False(Directory.Exists(removedRepo));
-            });
+                await Assert.That(deleted).IsEqualTo(1);
+                await Assert.That(keptExists).IsTrue();
+                await Assert.That(removedExists).IsFalse();
+                await Assert.That(removedScans).IsEmpty();
+                await Assert.That(Directory.Exists(removedRepo)).IsFalse();
+            }
         }
         finally
         {
@@ -68,7 +68,7 @@ public class UpstreamPackageReconcilerTests
         }
     }
 
-    [Fact]
+    [Test]
     public async Task ReconcileAsync_PruningDisabled_DeletesNothing()
     {
         var repository = new InMemoryPackageRepository();
@@ -88,18 +88,18 @@ public class UpstreamPackageReconcilerTests
         await service.SeedFilesAsync("removed", Files);
 
         var deleted = await reconciler.ReconcileAsync(["kept"], 0, CancellationToken.None);
-        var keptExists = await repository.ExistsAsync("kept", TestContext.Current.CancellationToken);
-        var removedExists = await repository.ExistsAsync("removed", TestContext.Current.CancellationToken);
+        var keptExists = await repository.ExistsAsync("kept", TestContext.Current!.Execution.CancellationToken);
+        var removedExists = await repository.ExistsAsync("removed", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(0, deleted);
-            Assert.True(keptExists);
-            Assert.True(removedExists);
-        });
+            await Assert.That(deleted).IsEqualTo(0);
+            await Assert.That(keptExists).IsTrue();
+            await Assert.That(removedExists).IsTrue();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task ReconcileAsync_AbruptSnapshotShrink_DefersPruningOnce()
     {
         var repository = new InMemoryPackageRepository();
@@ -120,10 +120,10 @@ public class UpstreamPackageReconcilerTests
         var firstDeleted = await reconciler.ReconcileAsync(["kept"], 100, CancellationToken.None);
         var secondDeleted = await reconciler.ReconcileAsync(["kept"], 1, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(0, firstDeleted);
-            Assert.Equal(1, secondDeleted);
-        });
+            await Assert.That(firstDeleted).IsEqualTo(0);
+            await Assert.That(secondDeleted).IsEqualTo(1);
+        }
     }
 }

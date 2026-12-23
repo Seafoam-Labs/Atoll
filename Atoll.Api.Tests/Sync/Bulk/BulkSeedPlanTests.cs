@@ -1,111 +1,112 @@
 using Atoll.Api.Services.Sync.Bulk;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Sync.Bulk;
 
 public class BulkSeedPlanTests
 {
-    [Fact]
-    public void BuildPkgBaseTargets_SplitPackages_MapToSingleBaseKey()
+    [Test]
+    public async Task BuildPkgBaseTargets_SplitPackages_MapToSingleBaseKey()
     {
         // Split packages: two pkgnames share one pkgbase branch.
         var targets = BulkSeedPlan.BuildPkgBaseTargets(["libfoo", "libfoo-devel"], _ => "foo");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equivalent(new[] { "foo" }, targets.Keys, strict: true);
-            Assert.Equivalent(new[] { "libfoo", "libfoo-devel" }, targets["foo"], strict: true);
-        });
+            await Assert.That(targets.Keys).IsEquivalentTo(new[] { "foo" });
+            await Assert.That(targets["foo"]).IsEquivalentTo(new[] { "libfoo", "libfoo-devel" });
+        }
     }
 
-    [Fact]
-    public void BuildPkgBaseTargets_MultiplePkgNamesPerBase_DeduplicatesToSingleEntry()
+    [Test]
+    public async Task BuildPkgBaseTargets_MultiplePkgNamesPerBase_DeduplicatesToSingleEntry()
     {
         var targets = BulkSeedPlan.BuildPkgBaseTargets(
             ["libfoo", "libfoo-devel", "shelly", "libfoo-docs"],
             name => name.StartsWith("libfoo", StringComparison.Ordinal) ? "foo" : name);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equivalent(new[] { "foo", "shelly" }, targets.Keys, strict: true);
-            Assert.Equivalent(new[] { "libfoo", "libfoo-devel", "libfoo-docs" }, targets["foo"], strict: true);
-            Assert.Equivalent(new[] { "shelly" }, targets["shelly"], strict: true);
-        });
+            await Assert.That(targets.Keys).IsEquivalentTo(new[] { "foo", "shelly" });
+            await Assert.That(targets["foo"]).IsEquivalentTo(new[] { "libfoo", "libfoo-devel", "libfoo-docs" });
+            await Assert.That(targets["shelly"]).IsEquivalentTo(new[] { "shelly" });
+        }
     }
 
-    [Fact]
-    public void BuildPkgBaseTargets_EmptyResolverResult_FallsBackToPkgName()
+    [Test]
+    public async Task BuildPkgBaseTargets_EmptyResolverResult_FallsBackToPkgName()
     {
         // Cold start / stale snapshot: empty pkgbase means non-split, use pkgname.
         var targets = BulkSeedPlan.BuildPkgBaseTargets(["shelly", "other"], _ => "");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equivalent(new[] { "shelly", "other" }, targets.Keys, strict: true);
-            Assert.Equivalent(new[] { "shelly" }, targets["shelly"], strict: true);
-        });
+            await Assert.That(targets.Keys).IsEquivalentTo(new[] { "shelly", "other" });
+            await Assert.That(targets["shelly"]).IsEquivalentTo(new[] { "shelly" });
+        }
     }
 
-    [Fact]
-    public void BuildPkgBaseTargets_NamesWithinOneBase_KeepInputOrder()
+    [Test]
+    public async Task BuildPkgBaseTargets_NamesWithinOneBase_KeepInputOrder()
     {
         var targets = BulkSeedPlan.BuildPkgBaseTargets(["zeta", "alpha", "beta"], _ => "shared");
 
-        Assert.Equal(["zeta", "alpha", "beta"], targets["shared"]);
+        await Assert.That(targets["shared"]).IsEquivalentTo(["zeta", "alpha", "beta"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void BuildPkgBaseTargets_EmptyNames_AreSkipped()
+    [Test]
+    public async Task BuildPkgBaseTargets_EmptyNames_AreSkipped()
     {
         var targets = BulkSeedPlan.BuildPkgBaseTargets(["", "shelly", ""], name => name);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equivalent(new[] { "shelly" }, targets.Keys, strict: true);
-            Assert.Equivalent(new[] { "shelly" }, targets["shelly"], strict: true);
-        });
+            await Assert.That(targets.Keys).IsEquivalentTo(new[] { "shelly" });
+            await Assert.That(targets["shelly"]).IsEquivalentTo(new[] { "shelly" });
+        }
     }
 
-    [Fact]
-    public void ChunkBy_NonDivisibleSource_SplitsIntoExpectedSizes()
+    [Test]
+    public async Task ChunkBy_NonDivisibleSource_SplitsIntoExpectedSizes()
     {
         var batch = BulkSeedPlan.ChunkBy([.. Enumerable.Range(0, 7)], 3).ToList();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(3, batch.Count);
-            Assert.Equal([0, 1, 2], batch[0]);
-            Assert.Equal([3, 4, 5], batch[1]);
-            Assert.Equal([6], batch[2]);
-        });
+            await Assert.That(batch.Count).IsEqualTo(3);
+            await Assert.That(batch[0]).IsEquivalentTo([0, 1, 2], CollectionOrdering.Matching);
+            await Assert.That(batch[1]).IsEquivalentTo([3, 4, 5], CollectionOrdering.Matching);
+            await Assert.That(batch[2]).IsEquivalentTo([6], CollectionOrdering.Matching);
+        }
     }
 
-    [Fact]
-    public void ChunkBy_EmptySource_YieldsNothing()
+    [Test]
+    public async Task ChunkBy_EmptySource_YieldsNothing()
     {
         var batch = BulkSeedPlan.ChunkBy(Array.Empty<int>(), 10).ToList();
 
-        Assert.Empty(batch);
+        await Assert.That(batch).IsEmpty();
     }
 
-    [Fact]
-    public void ChunkBy_BatchLargerThanSource_ReturnsSingleFullSlice()
+    [Test]
+    public async Task ChunkBy_BatchLargerThanSource_ReturnsSingleFullSlice()
     {
         var batch = BulkSeedPlan.ChunkBy([1, 2], 100).ToList();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal([1, 2], Assert.Single(batch));
-        });
+            var onlyBatch = await Assert.That(batch).HasSingleItem();
+            await Assert.That(onlyBatch).IsEquivalentTo([1, 2], CollectionOrdering.Matching);
+        }
     }
 
-    [Fact]
+    [Test]
     public void ChunkBy_NonPositiveSize_Throws()
     {
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => BulkSeedPlan.ChunkBy([1], 0).ToList());
-            Assert.Throws<ArgumentOutOfRangeException>(() => BulkSeedPlan.ChunkBy([1], -1).ToList());
-        });
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = BulkSeedPlan.ChunkBy([1], 0).ToList());
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => _ = BulkSeedPlan.ChunkBy([1], -1).ToList());
+        }
     }
 }

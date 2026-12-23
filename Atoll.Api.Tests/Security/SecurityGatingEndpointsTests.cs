@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Headers;
 using Atoll.Api.Services.Security;
 using Atoll.Api.Tests.Support;
-using Xunit;
 using Atoll.Api.Services.Packages.Persistence;
 
 namespace Atoll.Api.Tests.Security;
@@ -65,95 +64,95 @@ public sealed class SecurityGatingEndpointsTests : IDisposable
 
     private async Task SeedAsync(SecurityStatus status)
     {
-        await _factory.Repository.InsertSeedAsync(Doc("pkg"), SeedRevision("pkg"), TestContext.Current.CancellationToken);
+        await _factory.Repository.InsertSeedAsync(Doc("pkg"), SeedRevision("pkg"), TestContext.Current!.Execution.CancellationToken);
         await _factory.SecurityRepository.ScanRevisionAsync("pkg", "rev-1", status);
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1PackagesName_VerifiedHead_ServesContent()
     {
         await SeedAsync(SecurityStatus.Verified);
 
-        var response = await _client.GetAsync("/v1/packages/pkg", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/v1/packages/pkg", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1PackagesName_PendingHead_Returns403WithReason()
     {
         await SeedAsync(SecurityStatus.Pending);
 
-        var response = await _client.GetAsync("/v1/packages/pkg", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/v1/packages/pkg", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains("security_status_pending", body, StringComparison.Ordinal);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(body).Contains("security_status_pending");
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1PackagesName_FlaggedHead_Returns403()
     {
         await SeedAsync(SecurityStatus.Flagged);
 
-        var response = await _client.GetAsync("/v1/packages/pkg", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/v1/packages/pkg", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains("security_status_flagged", body, StringComparison.Ordinal);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(body).Contains("security_status_flagged");
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1PackagesNameVersionsSha_FlaggedRevision_Returns403()
     {
         await SeedAsync(SecurityStatus.Flagged);
 
-        var response = await _client.GetAsync("/v1/packages/pkg/versions/rev-1", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/v1/packages/pkg/versions/rev-1", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1PackagesNameVersions_FlaggedHead_RemainsVisible()
     {
         await SeedAsync(SecurityStatus.Flagged);
 
-        var response = await _client.GetAsync("/v1/packages/pkg/versions", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/v1/packages/pkg/versions", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1Search_FlaggedPackage_RemainsUngated()
     {
         await SeedAsync(SecurityStatus.Flagged);
 
-        var response = await _client.GetAsync("/v1/search?query=portable-kit", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/v1/search?query=portable-kit", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1Packages_FlaggedPackage_RemainsUngated()
     {
         await SeedAsync(SecurityStatus.Flagged);
 
-        var response = await _client.GetAsync("/v1/packages", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/v1/packages", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
     }
 
-    [Fact]
+    [Test]
     public async Task InfoRefs_PendingPackage_Returns403()
     {
         await SeedAsync(SecurityStatus.Pending);
 
-        var response = await _client.GetAsync("/packages/pkg.git/info/refs?service=git-upload-pack", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/packages/pkg.git/info/refs?service=git-upload-pack", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
     }
 
-    [Fact]
+    [Test]
     public async Task UploadPack_PendingPackage_Returns403()
     {
         await SeedAsync(SecurityStatus.Pending);
@@ -161,12 +160,12 @@ public sealed class SecurityGatingEndpointsTests : IDisposable
         using var content = new ByteArrayContent([]);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/x-git-upload-pack-request");
 
-        var response = await _client.PostAsync("/packages/pkg.git/git-upload-pack", content, TestContext.Current.CancellationToken);
+        var response = await _client.PostAsync("/packages/pkg.git/git-upload-pack", content, TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1PackagesNameVersionsSha_MixedRevisionStatuses_BlocksFlaggedAndServesVerified()
     {
         var rev2 = new PackageRevisionContentDocument
@@ -183,36 +182,36 @@ public sealed class SecurityGatingEndpointsTests : IDisposable
             }
         };
 
-        await _factory.Repository.InsertSeedAsync(Doc("pkg"), SeedRevision("pkg"), TestContext.Current.CancellationToken);
-        await _factory.Repository.AppendRevisionAsync("pkg", rev2, 10, TestContext.Current.CancellationToken);
-        Assert.Equal("rev-2", await _factory.Repository.GetHeadRevisionIdAsync("pkg", TestContext.Current.CancellationToken));
+        await _factory.Repository.InsertSeedAsync(Doc("pkg"), SeedRevision("pkg"), TestContext.Current!.Execution.CancellationToken);
+        await _factory.Repository.AppendRevisionAsync("pkg", rev2, 10, TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(await _factory.Repository.GetHeadRevisionIdAsync("pkg", TestContext.Current!.Execution.CancellationToken)).IsEqualTo("rev-2");
 
-        await _factory.SecurityRepository.MarkPendingAsync("pkg", "rev-1", false, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current.CancellationToken);
-        await _factory.SecurityRepository.MarkPendingAsync("pkg", "rev-2", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current.CancellationToken);
+        await _factory.SecurityRepository.MarkPendingAsync("pkg", "rev-1", false, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current!.Execution.CancellationToken);
+        await _factory.SecurityRepository.MarkPendingAsync("pkg", "rev-2", true, PkgBuildSecurityScanner.CurrentPolicyVersion, TestContext.Current!.Execution.CancellationToken);
         await _factory.SecurityRepository.CompleteScanAsync("pkg", SecurityStatus.Verified);
         await _factory.SecurityRepository.CompleteScanAsync("pkg", SecurityStatus.Flagged);
 
-        var flagged = await _client.GetAsync("/v1/packages/pkg/versions/rev-2", TestContext.Current.CancellationToken);
-        var clean = await _client.GetAsync("/v1/packages/pkg/versions/rev-1", TestContext.Current.CancellationToken);
-        var head = await _client.GetAsync("/v1/packages/pkg", TestContext.Current.CancellationToken);
+        var flagged = await _client.GetAsync("/v1/packages/pkg/versions/rev-2", TestContext.Current!.Execution.CancellationToken);
+        var clean = await _client.GetAsync("/v1/packages/pkg/versions/rev-1", TestContext.Current!.Execution.CancellationToken);
+        var head = await _client.GetAsync("/v1/packages/pkg", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(HttpStatusCode.Forbidden, flagged.StatusCode);
-            Assert.Equal(HttpStatusCode.OK, clean.StatusCode);
-            Assert.Equal(HttpStatusCode.Forbidden, head.StatusCode);
-        });
+            await Assert.That(flagged.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+            await Assert.That(clean.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(head.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetV1PackagesNameSecurity_FlaggedHead_ReportsFlaggedStatus()
     {
         await SeedAsync(SecurityStatus.Flagged);
 
-        var response = await _client.GetAsync("/v1/packages/pkg/security", TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync("/v1/packages/pkg/security", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains("Flagged", body, StringComparison.Ordinal);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(body).Contains("Flagged");
     }
 }

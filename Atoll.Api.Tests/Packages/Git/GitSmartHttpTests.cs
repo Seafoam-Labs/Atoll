@@ -1,32 +1,29 @@
 using Atoll.Api.Services.Git;
-using Xunit;
 
 namespace Atoll.Api.Tests.Packages.Git;
 
 public class GitSmartHttpTests
 {
-    [Fact]
-    public void IsSupportedService_UploadPackService_IsAccepted()
+    [Test]
+    public async Task IsSupportedService_UploadPackService_IsAccepted()
     {
-        Assert.True(GitSmartHttp.IsSupportedService(GitSmartHttp.UploadPackService));
+        await Assert.That(GitSmartHttp.IsSupportedService(GitSmartHttp.UploadPackService)).IsTrue();
     }
 
-    [Fact]
-    public void IsSupportedService_ReceivePackService_IsRejected()
+    [Test]
+    public async Task IsSupportedService_ReceivePackService_IsRejected()
     {
-        Assert.False(GitSmartHttp.IsSupportedService("git-receive-pack"),
-            "serving receive-pack would expose an unauthenticated push target");
+        await Assert.That(GitSmartHttp.IsSupportedService("git-receive-pack")).IsFalse().Because("serving receive-pack would expose an unauthenticated push target");
     }
 
-    [Fact]
-    public void IsSupportedService_NullEmptyOrWrongCasing_IsRejected()
+    [Test]
+    public async Task IsSupportedService_NullEmptyOrWrongCasing_IsRejected()
     {
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.False(GitSmartHttp.IsSupportedService(null));
-            Assert.False(GitSmartHttp.IsSupportedService(""));
-            Assert.False(GitSmartHttp.IsSupportedService("GIT-UPLOAD-PACK"),
-                "service names are compared ordinally");
-        });
+            await Assert.That(GitSmartHttp.IsSupportedService(null)).IsFalse();
+            await Assert.That(GitSmartHttp.IsSupportedService("")).IsFalse();
+            await Assert.That(GitSmartHttp.IsSupportedService("GIT-UPLOAD-PACK")).IsFalse().Because("service names are compared ordinally");
+        }
     }
 }

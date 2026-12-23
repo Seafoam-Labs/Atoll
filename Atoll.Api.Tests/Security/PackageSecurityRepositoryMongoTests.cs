@@ -3,13 +3,13 @@ using Atoll.Api.Services.Security.Persistence;
 using Atoll.Api.Tests.Support;
 using MongoDB.Bson;
 using MongoDB.Driver;
-using Xunit;
 
 namespace Atoll.Api.Tests.Security;
 
-[Trait("Category", "RequiresMongo")]
-public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityRepositoryContract, IAsyncLifetime
-{
+[Property("Category", "RequiresMongo")]
+[ClassDataSource<MongoFixture>(Shared = SharedType.PerAssembly)]
+[InheritsTests]
+public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityRepositoryContract{
     /// <summary>The index set <see cref="MongoPackageSecurityRepository" /> leaves behind, including the primary key.</summary>
     private static readonly string[] EnsuredIndexNames =
     [
@@ -19,27 +19,32 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
         "isHead_1_status_1_packageName_1"
     ];
 
-    private readonly IMongoClient _client;
-    private readonly string _database;
-    private readonly MongoPackageSecurityRepository _repo;
+    private readonly MongoFixture _fixture;
+    private IMongoClient _client = null!;
+    private string _database = null!;
+    private MongoPackageSecurityRepository _repo = null!;
 
-    public PackageSecurityRepositoryMongoTests()
+    public PackageSecurityRepositoryMongoTests(MongoFixture fixture)
     {
-        Assert.SkipUnless(MongoFixture.IsAvailable, $"Mongo unavailable: {MongoFixture.UnavailableReason}");
+        _fixture = fixture;
+    }
 
-        _client = MongoRepositoryFactory.CreateClient();
+    [Before(Test)]
+    public void Initialize()
+    {
+        if (!_fixture.IsAvailable)
+            Skip.Test($"Mongo unavailable: {_fixture.UnavailableReason}");
+
+        _client = MongoRepositoryFactory.CreateClient(_fixture);
         _database = MongoRepositoryFactory.NewDatabaseName();
-        _repo = MongoRepositoryFactory.CreatePackageSecurityRepository(_client, _database);
+        _repo = MongoRepositoryFactory.CreatePackageSecurityRepository(_fixture, _client, _database);
     }
 
-    public ValueTask InitializeAsync()
+    [After(Test)]
+    public async Task CleanupAsync()
     {
-        return ValueTask.CompletedTask;
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await MongoRepositoryFactory.DropDatabaseAsync(_client, _database);
+        if (_client is not null)
+            await MongoRepositoryFactory.DropDatabaseAsync(_client, _database);
     }
 
     private IMongoCollection<PackageSecurityScanDocument> Scans =>
@@ -52,18 +57,18 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
 
     private MongoPackageSecurityRepository NewRepository()
     {
-        return MongoRepositoryFactory.CreatePackageSecurityRepository(_client, _database);
+        return MongoRepositoryFactory.CreatePackageSecurityRepository(_fixture, _client, _database);
     }
 
     private async Task<string[]> IndexNamesAsync()
     {
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         using var cursor = await Scans.Indexes.ListAsync(ct);
         var indexes = await cursor.ToListAsync(ct);
         return indexes.Select(index => index["name"].AsString).ToArray();
     }
 
-    [Fact]
+    [Test]
     public async Task Constructor_SupersededIndexesFromOlderDeployment_DropsThem()
     {
         // Recreate the shapes earlier releases ensured: the pre-policy-aware claim index, the
@@ -76,19 +81,17 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
                      keys.Ascending(x => x.IsHead).Ascending(x => x.Status)
                  })
         {
-            await Scans.Indexes.CreateOneAsync(new CreateIndexModel<PackageSecurityScanDocument>(superseded), cancellationToken: TestContext.Current.CancellationToken);
+            await Scans.Indexes.CreateOneAsync(new CreateIndexModel<PackageSecurityScanDocument>(superseded), cancellationToken: TestContext.Current!.Execution.CancellationToken);
         }
 
-        Assert.Superset(
-            new HashSet<string>(StringComparer.Ordinal) { "packageName_1", "isHead_1_status_1" },
-            new HashSet<string>(await IndexNamesAsync(), StringComparer.Ordinal));
+        await Assert.That(new HashSet<string>(await IndexNamesAsync(), StringComparer.Ordinal)).IsSupersetOf(new HashSet<string>(StringComparer.Ordinal) { "packageName_1", "isHead_1_status_1" });
 
         NewRepository();
 
-        Assert.Equivalent(EnsuredIndexNames, await IndexNamesAsync(), strict: true);
+        await Assert.That(await IndexNamesAsync()).IsEquivalentTo(EnsuredIndexNames);
     }
 
-    [Fact]
+    [Test]
     public async Task Constructor_SupersededIndexesAlreadyAbsent_ConvergesIdempotently()
     {
         NewRepository();
@@ -97,16 +100,16 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
         // same index set rather than fail on the missing indexes.
         NewRepository();
 
-        Assert.Equivalent(EnsuredIndexNames, await IndexNamesAsync(), strict: true);
+        await Assert.That(await IndexNamesAsync()).IsEquivalentTo(EnsuredIndexNames);
     }
 
-    [Fact]
+    [Test]
     public async Task ClaimAndComplete_WorkQueueDates_AreStoredAsBsonDates()
     {
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         await _repo.MarkPendingAsync("pkg", "rev-1", true, requiredPolicyVersion: 2, ct);
         var claim = await _repo.TryClaimPendingScanAsync("owner1", TimeSpan.FromMinutes(1), workerPolicyVersion: 2, ct);
-        Assert.NotNull(claim);
+        await Assert.That(claim).IsNotNull();
 
         var rawScans = _client.GetDatabase(_database).GetCollection<BsonDocument>("package-security-scans");
         var leased = await rawScans.Find(Builders<BsonDocument>.Filter.Eq("_id", "pkg:rev-1")).FirstAsync(ct);
@@ -114,15 +117,15 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
         await _repo.CompleteScanAsync("pkg", "rev-1", "owner1", new ScanResult(SecurityStatus.Verified, []), policyVersion: 2, ct);
         var completed = await rawScans.Find(Builders<BsonDocument>.Filter.Eq("_id", "pkg:rev-1")).FirstAsync(ct);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
             // leaseUntil is part of the work-queue index; a BSON date keeps it one key, not three.
-            Assert.Equal(BsonType.DateTime, leased["leaseUntil"].BsonType);
-            Assert.Equal(BsonType.DateTime, completed["scannedAt"].BsonType);
-        });
+            await Assert.That(leased["leaseUntil"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(completed["scannedAt"].BsonType).IsEqualTo(BsonType.DateTime);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetAsync_LegacyEmbeddedDates_ReadTickPrecision()
     {
         var instant = new DateTimeOffset(2026, 11, 26, 21, 33, 20, 50, TimeSpan.Zero).AddTicks(8018);
@@ -137,19 +140,19 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
             ["leaseUntil"] = BsonValues.LegacyEmbeddedDate(instant)
         };
         await _client.GetDatabase(_database).GetCollection<BsonDocument>("package-security-scans")
-            .InsertOneAsync(legacy, cancellationToken: TestContext.Current.CancellationToken);
+            .InsertOneAsync(legacy, cancellationToken: TestContext.Current!.Execution.CancellationToken);
 
-        var scan = await _repo.GetAsync("pkg", "rev-1", TestContext.Current.CancellationToken);
+        var scan = await _repo.GetAsync("pkg", "rev-1", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(scan);
-        Assert.Multiple(() =>
+        await Assert.That(scan).IsNotNull();
+        using (Assert.Multiple())
         {
-            Assert.Equal(instant, scan.ScannedAt);
-            Assert.Equal(instant, scan.LeaseUntil);
-        });
+            await Assert.That(scan.ScannedAt).IsEqualTo(instant);
+            await Assert.That(scan.LeaseUntil).IsEqualTo(instant);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task ListHeadStatusesAsync_HeadQueryShape_IsCoveredWithoutFetchingDocuments()
     {
         for (var i = 0; i < 25; i++)
@@ -162,7 +165,7 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
                 IsHead = i % 2 == 0,
                 Status = SecurityStatus.Verified,
                 Findings = [new SecurityFinding("rule", FindingSeverity.High, "payload", "", "PKGBUILD")]
-            }, cancellationToken: TestContext.Current.CancellationToken);
+            }, cancellationToken: TestContext.Current!.Execution.CancellationToken);
         }
 
         // Exercises the query shape used by MongoPackageSecurityRepository.ListHeadStatusesAsync.
@@ -178,19 +181,19 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
                     }
                 },
                 { "verbosity", "executionStats" }
-            }), cancellationToken: TestContext.Current.CancellationToken);
+            }), cancellationToken: TestContext.Current!.Execution.CancellationToken);
 
         var stages = BsonValues.Named(explain, "stage").Select(value => value.AsString).ToArray();
         var docsExamined = BsonValues.Named(explain, "totalDocsExamined").Sum(value => value.ToInt64());
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Contains("PROJECTION_COVERED", stages, StringComparer.Ordinal);
-            Assert.Equal(0, docsExamined);
-        });
+            await Assert.That(stages).Contains("PROJECTION_COVERED");
+            await Assert.That(docsExamined).IsEqualTo(0);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task TryClaimPendingScanAsync_LegacyPendingWithoutRequirement_IsClaimableAndBackfilled()
     {
         var collection = _client.GetDatabase(_database).GetCollection<PackageSecurityScanDocument>("package-security-scans");
@@ -202,26 +205,26 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
             IsHead = true,
             Status = SecurityStatus.Pending,
             Findings = []
-        }, cancellationToken: TestContext.Current.CancellationToken);
+        }, cancellationToken: TestContext.Current!.Execution.CancellationToken);
 
-        var claim = await _repo.TryClaimPendingScanAsync("v2-worker", TimeSpan.FromMinutes(1), workerPolicyVersion: 2, ct: TestContext.Current.CancellationToken);
-        Assert.NotNull(claim);
+        var claim = await _repo.TryClaimPendingScanAsync("v2-worker", TimeSpan.FromMinutes(1), workerPolicyVersion: 2, ct: TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(claim).IsNotNull();
 
-        await _repo.ReleaseScanClaimAsync("legacy-pending", "rev-1", "v2-worker", TestContext.Current.CancellationToken);
+        await _repo.ReleaseScanClaimAsync("legacy-pending", "rev-1", "v2-worker", TestContext.Current!.Execution.CancellationToken);
 
-        var requeued = await _repo.RequeueOutdatedAsync(3, TestContext.Current.CancellationToken);
-        Assert.Equal(1, requeued);
+        var requeued = await _repo.RequeueOutdatedAsync(3, TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(requeued).IsEqualTo(1);
 
-        var scan = await _repo.GetAsync("legacy-pending", "rev-1", TestContext.Current.CancellationToken);
-        Assert.NotNull(scan);
-        Assert.Multiple(() =>
+        var scan = await _repo.GetAsync("legacy-pending", "rev-1", TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(scan).IsNotNull();
+        using (Assert.Multiple())
         {
-            Assert.Equal(3, scan.RequiredPolicyVersion);
-            Assert.Equal(SecurityStatus.Pending, scan.Status);
-        });
+            await Assert.That(scan.RequiredPolicyVersion).IsEqualTo(3);
+            await Assert.That(scan.Status).IsEqualTo(SecurityStatus.Pending);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task RequeueOutdatedAsync_UnversionedAndOlderThanTarget_RequeuesOnlyThose()
     {
         // 1. Legacy unversioned verified document (directly inserted into Mongo)
@@ -236,7 +239,7 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
             PolicyVersion = null,
             ScannedAt = DateTimeOffset.UtcNow.AddDays(-5),
             Findings = []
-        }, cancellationToken: TestContext.Current.CancellationToken);
+        }, cancellationToken: TestContext.Current!.Execution.CancellationToken);
 
         // 2. Legacy unversioned flagged document with findings
         await collection.InsertOneAsync(new PackageSecurityScanDocument
@@ -249,7 +252,7 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
             PolicyVersion = null,
             ScannedAt = DateTimeOffset.UtcNow.AddDays(-5),
             Findings = [new SecurityFinding("rule-old", FindingSeverity.High, "old issue", "", "PKGBUILD")]
-        }, cancellationToken: TestContext.Current.CancellationToken);
+        }, cancellationToken: TestContext.Current!.Execution.CancellationToken);
 
         // 3. Document scanned under older policy version (e.g. 1)
         await collection.InsertOneAsync(new PackageSecurityScanDocument
@@ -262,7 +265,7 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
             PolicyVersion = 1,
             ScannedAt = DateTimeOffset.UtcNow.AddDays(-2),
             Findings = []
-        }, cancellationToken: TestContext.Current.CancellationToken);
+        }, cancellationToken: TestContext.Current!.Execution.CancellationToken);
 
         // 4. Document scanned under current policy version (e.g. 2)
         await collection.InsertOneAsync(new PackageSecurityScanDocument
@@ -275,7 +278,7 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
             PolicyVersion = 2,
             ScannedAt = DateTimeOffset.UtcNow,
             Findings = []
-        }, cancellationToken: TestContext.Current.CancellationToken);
+        }, cancellationToken: TestContext.Current!.Execution.CancellationToken);
 
         // 5. Document produced by a newer worker during a rolling deployment
         await collection.InsertOneAsync(new PackageSecurityScanDocument
@@ -288,73 +291,73 @@ public sealed class PackageSecurityRepositoryMongoTests : PackageSecurityReposit
             PolicyVersion = 3,
             ScannedAt = DateTimeOffset.UtcNow,
             Findings = []
-        }, cancellationToken: TestContext.Current.CancellationToken);
+        }, cancellationToken: TestContext.Current!.Execution.CancellationToken);
 
         // 6. Document currently Pending with an outdated requirement
-        await _repo.MarkPendingAsync("already-pending", "rev-1", true, requiredPolicyVersion: 1, ct: TestContext.Current.CancellationToken);
+        await _repo.MarkPendingAsync("already-pending", "rev-1", true, requiredPolicyVersion: 1, ct: TestContext.Current!.Execution.CancellationToken);
 
         // Requeue outdated scans with current policy version 2
-        var requeuedCount = await _repo.RequeueOutdatedAsync(2, TestContext.Current.CancellationToken);
-        Assert.Equal(4, requeuedCount);
+        var requeuedCount = await _repo.RequeueOutdatedAsync(2, TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(requeuedCount).IsEqualTo(4);
 
         // Verify legacy-verified is now Pending, unversioned, timestamps cleared
-        var doc1 = await _repo.GetAsync("legacy-verified", "rev-1", TestContext.Current.CancellationToken);
-        Assert.NotNull(doc1);
-        Assert.Multiple(() =>
+        var doc1 = await _repo.GetAsync("legacy-verified", "rev-1", TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(doc1).IsNotNull();
+        using (Assert.Multiple())
         {
-            Assert.Equal(SecurityStatus.Pending, doc1.Status);
-            Assert.Null(doc1.PolicyVersion);
-            Assert.Equal(2, doc1.RequiredPolicyVersion);
-            Assert.Null(doc1.ScannedAt);
-            Assert.Empty(doc1.Findings);
-            Assert.True(doc1.IsHead);
-        });
+            await Assert.That(doc1.Status).IsEqualTo(SecurityStatus.Pending);
+            await Assert.That(doc1.PolicyVersion).IsNull();
+            await Assert.That(doc1.RequiredPolicyVersion).IsEqualTo(2);
+            await Assert.That(doc1.ScannedAt).IsNull();
+            await Assert.That(doc1.Findings).IsEmpty();
+            await Assert.That(doc1.IsHead).IsTrue();
+        }
 
         // Verify legacy-flagged is now Pending, findings cleared
-        var doc2 = await _repo.GetAsync("legacy-flagged", "rev-1", TestContext.Current.CancellationToken);
-        Assert.NotNull(doc2);
-        Assert.Multiple(() =>
+        var doc2 = await _repo.GetAsync("legacy-flagged", "rev-1", TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(doc2).IsNotNull();
+        using (Assert.Multiple())
         {
-            Assert.Equal(SecurityStatus.Pending, doc2.Status);
-            Assert.Null(doc2.PolicyVersion);
-            Assert.Empty(doc2.Findings);
-        });
+            await Assert.That(doc2.Status).IsEqualTo(SecurityStatus.Pending);
+            await Assert.That(doc2.PolicyVersion).IsNull();
+            await Assert.That(doc2.Findings).IsEmpty();
+        }
 
         // Verify v1-error is now Pending, IsHead preserved
-        var doc3 = await _repo.GetAsync("v1-error", "rev-1", TestContext.Current.CancellationToken);
-        Assert.NotNull(doc3);
-        Assert.Multiple(() =>
+        var doc3 = await _repo.GetAsync("v1-error", "rev-1", TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(doc3).IsNotNull();
+        using (Assert.Multiple())
         {
-            Assert.Equal(SecurityStatus.Pending, doc3.Status);
-            Assert.Null(doc3.PolicyVersion);
-            Assert.False(doc3.IsHead);
-        });
+            await Assert.That(doc3.Status).IsEqualTo(SecurityStatus.Pending);
+            await Assert.That(doc3.PolicyVersion).IsNull();
+            await Assert.That(doc3.IsHead).IsFalse();
+        }
 
         // Verify the pending requirement was raised in place
-        var doc6 = await _repo.GetAsync("already-pending", "rev-1", TestContext.Current.CancellationToken);
-        Assert.NotNull(doc6);
-        Assert.Equal(2, doc6.RequiredPolicyVersion);
+        var doc6 = await _repo.GetAsync("already-pending", "rev-1", TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(doc6).IsNotNull();
+        await Assert.That(doc6.RequiredPolicyVersion).IsEqualTo(2);
 
         // Verify v2-verified is unchanged
-        var doc4 = await _repo.GetAsync("v2-verified", "rev-1", TestContext.Current.CancellationToken);
-        Assert.NotNull(doc4);
-        Assert.Multiple(() =>
+        var doc4 = await _repo.GetAsync("v2-verified", "rev-1", TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(doc4).IsNotNull();
+        using (Assert.Multiple())
         {
-            Assert.Equal(SecurityStatus.Verified, doc4.Status);
-            Assert.Equal(2, doc4.PolicyVersion);
-        });
+            await Assert.That(doc4.Status).IsEqualTo(SecurityStatus.Verified);
+            await Assert.That(doc4.PolicyVersion).IsEqualTo(2);
+        }
 
         // Verify a newer result is not downgraded by an older worker
-        var doc5 = await _repo.GetAsync("v3-verified", "rev-1", TestContext.Current.CancellationToken);
-        Assert.NotNull(doc5);
-        Assert.Multiple(() =>
+        var doc5 = await _repo.GetAsync("v3-verified", "rev-1", TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(doc5).IsNotNull();
+        using (Assert.Multiple())
         {
-            Assert.Equal(SecurityStatus.Verified, doc5.Status);
-            Assert.Equal(3, doc5.PolicyVersion);
-        });
+            await Assert.That(doc5.Status).IsEqualTo(SecurityStatus.Verified);
+            await Assert.That(doc5.PolicyVersion).IsEqualTo(3);
+        }
 
         // Idempotency: Running RequeueOutdatedAsync again returns 0
-        var secondRequeue = await _repo.RequeueOutdatedAsync(2, TestContext.Current.CancellationToken);
-        Assert.Equal(0, secondRequeue);
+        var secondRequeue = await _repo.RequeueOutdatedAsync(2, TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(secondRequeue).IsEqualTo(0);
     }
 }

@@ -1,18 +1,17 @@
 using Atoll.Api.Components;
-using Xunit;
 
 namespace Atoll.Api.Tests.Ui;
 
 public class UiFormattingTests
 {
-    [Fact]
-    public void PackageMetaDescription_FallsBackToTheSiteBlurbWithoutAnAurDescription()
+    [Test]
+    public async Task PackageMetaDescription_FallsBackToTheSiteBlurbWithoutAnAurDescription()
     {
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(UiFormatting.SiteMetaDescription("Atoll"), UiFormatting.PackageMetaDescription("Atoll", null));
-            Assert.Equal(UiFormatting.SiteMetaDescription("Atoll"), UiFormatting.PackageMetaDescription("Atoll", "  "));
-            Assert.Equal("A prebuilt binary.", UiFormatting.PackageMetaDescription("Atoll", " A prebuilt binary. "));
-        });
+            await Assert.That(UiFormatting.PackageMetaDescription("Atoll", null)).IsEqualTo(UiFormatting.SiteMetaDescription("Atoll"));
+            await Assert.That(UiFormatting.PackageMetaDescription("Atoll", "  ")).IsEqualTo(UiFormatting.SiteMetaDescription("Atoll"));
+            await Assert.That(UiFormatting.PackageMetaDescription("Atoll", " A prebuilt binary. ")).IsEqualTo("A prebuilt binary.");
+        }
     }
 }

@@ -10,7 +10,6 @@ using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Xunit;
 
 namespace Atoll.Api.Tests.Packages;
 
@@ -21,6 +20,7 @@ namespace Atoll.Api.Tests.Packages;
 /// list, and the steady-state warm page, because each has a different trigger. Log-only: sanity
 /// assertions rather than timing gates, so it stays in the normal test run.
 /// </summary>
+[NotInParallel("Perf")]
 public class PackageIndexRankerPerfTests
 {
     private const int PackageCount = 85_000;
@@ -32,16 +32,14 @@ public class PackageIndexRankerPerfTests
     private static readonly string[] Syllables =
         ["core", "lib", "gtk", "python", "kernel", "net", "data", "util", "graph", "media", "text", "crypto", "web", "ai", "shell", "tool"];
 
-    private readonly ITestOutputHelper _output;
     private readonly InMemoryPackageRepository _repo;
     private readonly PackageIndexStore _store;
     private readonly IOptions<AtollOptions> _options;
     private readonly InMemoryPackageSecurityRepository _security;
     private readonly PkgBuildSecurityScanner _scanner;
 
-    public PackageIndexRankerPerfTests(ITestOutputHelper output)
+    public PackageIndexRankerPerfTests()
     {
-        _output = output;
         _repo = new InMemoryPackageRepository();
         _options = Options.Create(new AtollOptions
         {
@@ -112,12 +110,12 @@ public class PackageIndexRankerPerfTests
         _store = new PackageIndexStore();
         _store.Replace(SearchIndexData.Empty with { ByNames = names.ToImmutable() });
 
-        _output.WriteLine(
+        TestContext.GetRequiredCurrent().Output.WriteLine(
             $"seeded={PackageCount:N0}, catalog={names.Count:N0}, limit={PageLimit}, " +
             $"rebuild iterations={RebuildIterations}, warm iterations={WarmIterations}, .NET {Environment.Version}");
     }
 
-    [Fact]
+    [Test]
     public async Task GetIndexPageAsync_RealisticSeededScale_ReportsSortedPageCost()
     {
         // 1. Cold sorted request: what a request pays after a mutation, TTL expiry, or restart.
@@ -129,17 +127,17 @@ public class PackageIndexRankerPerfTests
             var coldService = CreateService();
             var allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
             var stopwatch = Stopwatch.StartNew();
-            var response = await coldService.GetIndexPageAsync(1, PageLimit, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
+            var response = await coldService.GetIndexPageAsync(1, PageLimit, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
             stopwatch.Stop();
             coldAllocated += GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore;
             coldSamples[i] = stopwatch.Elapsed.TotalMilliseconds;
 
-            Assert.Equal(PackageCount, response.TotalItems);
-            Assert.Equal(PageLimit, response.Items.Count);
+            await Assert.That(response.TotalItems).IsEqualTo(PackageCount);
+            await Assert.That(response.Items.Count).IsEqualTo(PageLimit);
         }
 
         Array.Sort(coldSamples);
-        _output.WriteLine(
+        TestContext.GetRequiredCurrent().Output.WriteLine(
             "cold sorted request (fresh names + sort, votes desc)  " +
             $"median={coldSamples[coldSamples.Length / 2],7:F1} ms  min={coldSamples[0],7:F1} ms  " +
             $"alloc={coldAllocated / (double)RebuildIterations / 1024,7:F0} KB/call");
@@ -147,8 +145,8 @@ public class PackageIndexRankerPerfTests
         // 2. Cold sort build per key: one service whose name list is warmed with the cheapest sort,
         //    so each first request below measures exactly one sort build plus one page fetch.
         var service = CreateService();
-        var warmup = await service.GetIndexPageAsync(1, PageLimit, PackageIndexSortBy.Name, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken);
-        Assert.Equal(PackageCount, warmup.TotalItems);
+        var warmup = await service.GetIndexPageAsync(1, PageLimit, PackageIndexSortBy.Name, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(warmup.TotalItems).IsEqualTo(PackageCount);
 
         foreach (var (sortBy, order) in new[]
                  {
@@ -162,23 +160,23 @@ public class PackageIndexRankerPerfTests
         {
             var allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
             var stopwatch = Stopwatch.StartNew();
-            var response = await service.GetIndexPageAsync(1, PageLimit, sortBy, order, TestContext.Current.CancellationToken);
+            var response = await service.GetIndexPageAsync(1, PageLimit, sortBy, order, TestContext.Current!.Execution.CancellationToken);
             stopwatch.Stop();
             var allocated = GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore;
 
-            Assert.Equal(PackageCount, response.TotalItems);
-            Assert.Equal(PageLimit, response.Items.Count);
+            await Assert.That(response.TotalItems).IsEqualTo(PackageCount);
+            await Assert.That(response.Items.Count).IsEqualTo(PageLimit);
 
-            _output.WriteLine(
+            TestContext.GetRequiredCurrent().Output.WriteLine(
                 $"cold sort (warm names) {sortBy,-10} {order,-4}  " +
                 $"{stopwatch.Elapsed.TotalMilliseconds,7:F1} ms  alloc={allocated / 1024.0,7:F0} KB");
         }
 
         // 3. Warm page: cached sort slice plus one name-filtered repository read, the steady state.
         var warm = await MeasureAsync(
-            () => service.GetIndexPageAsync(1, PageLimit, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current.CancellationToken));
+            () => service.GetIndexPageAsync(1, PageLimit, PackageIndexSortBy.Votes, PackageIndexSortOrder.Desc, TestContext.Current!.Execution.CancellationToken));
 
-        _output.WriteLine(
+        TestContext.GetRequiredCurrent().Output.WriteLine(
             $"warm page (votes desc)  median={warm.MedianMs,7:F2} ms  min={warm.MinMs,7:F2} ms  " +
             $"alloc={warm.AllocatedBytesPerCall / 1024,7:F0} KB/call");
     }

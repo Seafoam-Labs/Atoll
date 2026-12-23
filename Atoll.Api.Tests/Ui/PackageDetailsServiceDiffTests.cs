@@ -4,7 +4,6 @@ using Atoll.Api.Services.Ui;
 using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
 using Microsoft.Extensions.Options;
-using Xunit;
 using Atoll.Api.Services.Packages.Persistence;
 
 namespace Atoll.Api.Tests.Ui;
@@ -13,7 +12,7 @@ namespace Atoll.Api.Tests.Ui;
 ///     GetDiffAsync classification and cap behavior with a stub differ, so the whole file is git-free.
 ///     Output shape of the real CLI is pinned separately in Packages/Git/GitTextDifferTests.
 /// </summary>
-public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
+public sealed class PackageDetailsServiceDiffTests
 {
     private const string Name = "shelly-bin";
 
@@ -23,7 +22,8 @@ public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
     private FakeTextDiffer _differ = null!;
     private PackageDetailsService _service = null!;
 
-    public ValueTask InitializeAsync()
+    [Before(Test)]
+    public void Initialize()
     {
         _store = new PackageIndexStore();
         _store.Replace(TestData.LoadSampleIndexes());
@@ -36,73 +36,70 @@ public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
             _securityRepository,
             new PackageSecurityAccess(_repository, _securityRepository, Options.Create(new AtollOptions())),
             _differ);
-
-        return ValueTask.CompletedTask;
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_UnknownPackageAndUnseeded_ReturnsNullAndEmptyView()
     {
-        Assert.Null(await _service.GetDiffAsync("no-such-package", null, null, TestContext.Current.CancellationToken));
+        await Assert.That(await _service.GetDiffAsync("no-such-package", null, null, TestContext.Current!.Execution.CancellationToken)).IsNull();
 
-        var unseeded = await _service.GetDiffAsync("portable-kit", null, null, TestContext.Current.CancellationToken);
+        var unseeded = await _service.GetDiffAsync("portable-kit", null, null, TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(unseeded);
-        Assert.Empty(unseeded.Files);
-        Assert.Equal(string.Empty, unseeded.ToRevisionId);
-        Assert.Empty(_differ.Calls);
+        await Assert.That(unseeded).IsNotNull();
+        await Assert.That(unseeded.Files).IsEmpty();
+        await Assert.That(unseeded.ToRevisionId).IsEqualTo(string.Empty);
+        await Assert.That(_differ.Calls).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_NoRevisionArguments_DefaultsToParentOfHead()
     {
         await SeedAsync("rev-1", Files("pkgname=one\n"));
         await AppendAsync("rev-2", Files("pkgname=two\n"));
         await AppendAsync("rev-3", Files("pkgname=three\n"));
 
-        var diff = await _service.GetDiffAsync(Name, null, null, TestContext.Current.CancellationToken);
+        var diff = await _service.GetDiffAsync(Name, null, null, TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(diff);
-        Assert.Equal("rev-2", diff.FromRevisionId);
-        Assert.Equal("rev-3", diff.ToRevisionId);
-        Assert.False(diff.FromFellBack);
-        Assert.False(diff.ToFellBack);
+        await Assert.That(diff).IsNotNull();
+        await Assert.That(diff.FromRevisionId).IsEqualTo("rev-2");
+        await Assert.That(diff.ToRevisionId).IsEqualTo("rev-3");
+        await Assert.That(diff.FromFellBack).IsFalse();
+        await Assert.That(diff.ToFellBack).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_OldestRevision_TreatsEveryFileAsAdded()
     {
         await SeedAsync("rev-1", Files("pkgname=one\n"));
         await AppendAsync("rev-2", Files("pkgname=two\n"));
 
-        var diff = await _service.GetDiffAsync(Name, null, "rev-1", TestContext.Current.CancellationToken);
+        var diff = await _service.GetDiffAsync(Name, null, "rev-1", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(diff);
+        await Assert.That(diff).IsNotNull();
         // rev-1 is the oldest, so there is no base: an empty base, not a bogus diff against the newer head.
-        Assert.Equal(string.Empty, diff.FromRevisionId);
-        Assert.False(diff.Identical);
-        var file = Assert.Single(diff.Files);
-        Assert.Equal(DiffChangeKind.Added, file.Kind);
-        Assert.Equal(0, file.OldSize);
+        await Assert.That(diff.FromRevisionId).IsEqualTo(string.Empty);
+        await Assert.That(diff.Identical).IsFalse();
+        var file = await Assert.That(diff.Files).HasSingleItem();
+        await Assert.That(file.Kind).IsEqualTo(DiffChangeKind.Added);
+        await Assert.That(file.OldSize).IsEqualTo(0);
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_SameFromAndTo_ShortCircuitsWithoutCallingDiffer()
     {
         await SeedAsync("rev-1", Files("pkgname=one\n"));
 
-        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-1", TestContext.Current.CancellationToken);
+        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-1", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(diff);
-        Assert.True(diff.Identical);
-        Assert.Empty(diff.Files);
-        Assert.Equal(0, diff.ChangedFileCount);
-        Assert.Empty(_differ.Calls);
+        await Assert.That(diff).IsNotNull();
+        await Assert.That(diff.Identical).IsTrue();
+        await Assert.That(diff.Files).IsEmpty();
+        await Assert.That(diff.ChangedFileCount).IsEqualTo(0);
+        await Assert.That(_differ.Calls).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_MixedChanges_ClassifiesKindsAndSkipsUnchanged()
     {
         await SeedAsync("rev-1", new Dictionary<string, PackageFile>(StringComparer.Ordinal)
@@ -119,36 +116,37 @@ public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
                 ["added.txt"] = File("hello\n")
             });
 
-        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current.CancellationToken);
+        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(diff);
+        await Assert.That(diff).IsNotNull();
         var byPath = diff.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
-        Assert.Equal(3, diff.ChangedFileCount);
-        Assert.Equal(DiffChangeKind.Modified, byPath["PKGBUILD"].Kind);
-        Assert.Equal(DiffChangeKind.Added, byPath["added.txt"].Kind);
-        Assert.Equal(DiffChangeKind.Removed, byPath["gone.txt"].Kind);
-        Assert.False(byPath.ContainsKey("same.txt"));
+        await Assert.That(diff.ChangedFileCount).IsEqualTo(3);
+        await Assert.That(byPath["PKGBUILD"].Kind).IsEqualTo(DiffChangeKind.Modified);
+        await Assert.That(byPath["added.txt"].Kind).IsEqualTo(DiffChangeKind.Added);
+        await Assert.That(byPath["gone.txt"].Kind).IsEqualTo(DiffChangeKind.Removed);
+        await Assert.That(byPath.ContainsKey("same.txt")).IsFalse();
         // A null side reports size 0 rather than a placeholder.
-        Assert.Equal(0, byPath["gone.txt"].NewSize);
-        Assert.Equal(0, byPath["added.txt"].OldSize);
+        await Assert.That(byPath["gone.txt"].NewSize).IsEqualTo(0);
+        await Assert.That(byPath["added.txt"].OldSize).IsEqualTo(0);
         // Every chunk comes back keyed by the caller's path.
-        Assert.All(diff.Files, file => Assert.NotNull(file.UnifiedDiff));
+        await Assert.That(diff.Files).All(file => file.UnifiedDiff != null);
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_WhitespaceOnlyChange_IsStillModified()
     {
         await SeedAsync("rev-1", Files("pkgname=test\n"));
         await AppendAsync("rev-2", Files("pkgname=test \n"));
 
-        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current.CancellationToken);
+        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(diff);
+        await Assert.That(diff).IsNotNull();
         // No -w/-b: a trailing-space edit in a PKGBUILD is exactly the change a reviewer needs to see.
-        Assert.Equal(DiffChangeKind.Modified, Assert.Single(diff.Files).Kind);
+        var changedFile = await Assert.That(diff.Files).HasSingleItem();
+        await Assert.That(changedFile.Kind).IsEqualTo(DiffChangeKind.Modified);
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_BinarySide_ClassifiedWithoutCallingDiffer()
     {
         // A NUL in the leading probe is what LooksBinary keys on; written as an escape so it stays visible.
@@ -162,19 +160,19 @@ public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
                 ["logo.png"] = File(binaryContent)
             });
 
-        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current.CancellationToken);
+        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(diff);
-        var binary = Assert.Single(diff.Files, f => string.Equals(f.Path, "logo.png", StringComparison.Ordinal));
-        Assert.Equal(DiffChangeKind.Binary, binary.Kind);
-        Assert.Null(binary.UnifiedDiff);
-        Assert.DoesNotContain(_differ.Calls, entry => string.Equals(entry.Path, "logo.png", StringComparison.Ordinal));
+        await Assert.That(diff).IsNotNull();
+        var binary = await Assert.That(diff.Files).HasSingleItem(f => string.Equals(f.Path, "logo.png", StringComparison.Ordinal));
+        await Assert.That(binary.Kind).IsEqualTo(DiffChangeKind.Binary);
+        await Assert.That(binary.UnifiedDiff).IsNull();
+        await Assert.That(_differ.Calls).DoesNotContain(entry => string.Equals(entry.Path, "logo.png", StringComparison.Ordinal));
         // Binary wins over "added", so the size delta is what preserves the direction of the change.
-        Assert.Equal(0, binary.OldSize);
-        Assert.Equal(binaryContent.Length, binary.NewSize);
+        await Assert.That(binary.OldSize).IsEqualTo(0);
+        await Assert.That(binary.NewSize).IsEqualTo(binaryContent.Length);
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_InvalidUtf8Side_ClassifiedBinaryWithoutCallingDiffer()
     {
         // A real PNG signature followed by invalid UTF-8; the whole array fails the strict decode.
@@ -188,21 +186,20 @@ public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
                 ["icon64.png"] = File(png)
             });
 
-        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current.CancellationToken);
+        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(diff);
-        var binary = Assert.Single(diff.Files, f => string.Equals(f.Path, "icon64.png", StringComparison.Ordinal));
-        Assert.Multiple(() =>
+        await Assert.That(diff).IsNotNull();
+        var binary = await Assert.That(diff.Files).HasSingleItem(f => string.Equals(f.Path, "icon64.png", StringComparison.Ordinal));
+        using (Assert.Multiple())
         {
-            Assert.Equal(DiffChangeKind.Binary, binary.Kind);
-            Assert.Null(binary.UnifiedDiff);
-            Assert.Equal(png.Length, binary.NewSize);
-            Assert.DoesNotContain(_differ.Calls,
-                entry => string.Equals(entry.Path, "icon64.png", StringComparison.Ordinal));
-        });
+            await Assert.That(binary.Kind).IsEqualTo(DiffChangeKind.Binary);
+            await Assert.That(binary.UnifiedDiff).IsNull();
+            await Assert.That(binary.NewSize).IsEqualTo(png.Length);
+            await Assert.That(_differ.Calls).DoesNotContain(entry => string.Equals(entry.Path, "icon64.png", StringComparison.Ordinal));
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_BinaryToTextChange_ClassifiedBinary()
     {
         byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0xFF];
@@ -213,15 +210,15 @@ public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
         await AppendAsync("rev-2",
             new Dictionary<string, PackageFile>(StringComparer.Ordinal) { ["icon64.png"] = File("now text\n") });
 
-        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current.CancellationToken);
+        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(diff);
-        var binary = Assert.Single(diff.Files);
-        Assert.Equal(DiffChangeKind.Binary, binary.Kind);
-        Assert.Empty(_differ.Calls);
+        await Assert.That(diff).IsNotNull();
+        var binary = await Assert.That(diff.Files).HasSingleItem();
+        await Assert.That(binary.Kind).IsEqualTo(DiffChangeKind.Binary);
+        await Assert.That(_differ.Calls).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_OversizedSide_ClassifiedTooLargeWithoutCallingDiffer()
     {
         var huge = new string('x', PackageDetailsService.DiffFileRenderChars + 1);
@@ -232,20 +229,20 @@ public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
         await AppendAsync("rev-2",
             new Dictionary<string, PackageFile>(StringComparer.Ordinal) { ["big.txt"] = File(huge + "y") });
 
-        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current.CancellationToken);
+        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(diff);
-        var file = Assert.Single(diff.Files);
-        Assert.Equal(DiffChangeKind.TooLarge, file.Kind);
-        Assert.Null(file.UnifiedDiff);
-        Assert.Empty(_differ.Calls);
+        await Assert.That(diff).IsNotNull();
+        var file = await Assert.That(diff.Files).HasSingleItem();
+        await Assert.That(file.Kind).IsEqualTo(DiffChangeKind.TooLarge);
+        await Assert.That(file.UnifiedDiff).IsNull();
+        await Assert.That(_differ.Calls).IsEmpty();
         // Per-file TooLarge is self-describing on the page, so it is not a list-level truncation.
-        Assert.False(diff.Truncated);
+        await Assert.That(diff.Truncated).IsFalse();
         // Sizes still report, so the page can say what was skipped.
-        Assert.Equal(huge.Length, file.OldSize);
+        await Assert.That(file.OldSize).IsEqualTo(huge.Length);
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_TotalCharacterCap_SetsTruncatedAndStopsFeedingDiffer()
     {
         // Each side stays under the per-file cap, so only the aggregate cap can bite.
@@ -264,18 +261,18 @@ public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
             ["c.txt"] = File(chunk + "3")
         });
 
-        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current.CancellationToken);
+        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(diff);
-        Assert.True(diff.Truncated);
-        Assert.Equal(3, diff.ChangedFileCount);
+        await Assert.That(diff).IsNotNull();
+        await Assert.That(diff.Truncated).IsTrue();
+        await Assert.That(diff.ChangedFileCount).IsEqualTo(3);
         // The first file fits under ContentRenderChars; every later one would push past it.
-        Assert.Single(_differ.Calls);
-        Assert.Equal(3, diff.Files.Count);
-        Assert.Contains(diff.Files, f => f.UnifiedDiff is null);
+        await Assert.That(_differ.Calls).HasSingleItem();
+        await Assert.That(diff.Files.Count).IsEqualTo(3);
+        await Assert.That(diff.Files).Contains(f => f.UnifiedDiff is null);
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_ChangedFileCap_TruncatesRenderedList()
     {
         var old = new Dictionary<string, PackageFile>(StringComparer.Ordinal);
@@ -289,53 +286,54 @@ public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
         await SeedAsync("rev-1", old);
         await AppendAsync("rev-2", changed);
 
-        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current.CancellationToken);
+        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(diff);
-        Assert.Equal(PackageDetailsService.TreeRenderCap, diff.Files.Count);
-        Assert.Equal(PackageDetailsService.TreeRenderCap + 5, diff.ChangedFileCount);
-        Assert.True(diff.Truncated);
+        await Assert.That(diff).IsNotNull();
+        await Assert.That(diff.Files.Count).IsEqualTo(PackageDetailsService.TreeRenderCap);
+        await Assert.That(diff.ChangedFileCount).IsEqualTo(PackageDetailsService.TreeRenderCap + 5);
+        await Assert.That(diff.Truncated).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_UnknownFromAndTo_FallsBackWithoutThrowing()
     {
         await SeedAsync("rev-1", Files("pkgname=one\n"));
         await AppendAsync("rev-2", Files("pkgname=two\n"));
 
-        var badTo = await _service.GetDiffAsync(Name, null, "garbage", TestContext.Current.CancellationToken);
-        var badFrom = await _service.GetDiffAsync(Name, "garbage", "rev-2", TestContext.Current.CancellationToken);
+        var badTo = await _service.GetDiffAsync(Name, null, "garbage", TestContext.Current!.Execution.CancellationToken);
+        var badFrom = await _service.GetDiffAsync(Name, "garbage", "rev-2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(badTo);
-        Assert.NotNull(badFrom);
+        await Assert.That(badTo).IsNotNull();
+        await Assert.That(badFrom).IsNotNull();
         // An unknown target falls back to head, and the default base is then head's parent.
-        Assert.True(badTo.ToFellBack);
-        Assert.Equal("rev-2", badTo.ToRevisionId);
-        Assert.Equal("rev-1", badTo.FromRevisionId);
-        Assert.False(badTo.Identical);
+        await Assert.That(badTo.ToFellBack).IsTrue();
+        await Assert.That(badTo.ToRevisionId).IsEqualTo("rev-2");
+        await Assert.That(badTo.FromRevisionId).IsEqualTo("rev-1");
+        await Assert.That(badTo.Identical).IsFalse();
         // An unknown base falls back to head, which is also the target here - so it is the same-revision case.
-        Assert.True(badFrom.FromFellBack);
-        Assert.Equal("rev-2", badFrom.FromRevisionId);
-        Assert.True(badFrom.Identical);
+        await Assert.That(badFrom.FromFellBack).IsTrue();
+        await Assert.That(badFrom.FromRevisionId).IsEqualTo("rev-2");
+        await Assert.That(badFrom.Identical).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_DifferFailure_DegradesInsteadOfThrowing()
     {
         await SeedAsync("rev-1", Files("pkgname=one\n"));
         await AppendAsync("rev-2", Files("pkgname=two\n"));
         _differ.Throw = true;
 
-        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current.CancellationToken);
+        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(diff);
-        Assert.True(diff.DiffUnavailable);
+        await Assert.That(diff).IsNotNull();
+        await Assert.That(diff.DiffUnavailable).IsTrue();
         // The classified list still renders: paths, kinds, and sizes need no git.
-        Assert.Equal(DiffChangeKind.Modified, Assert.Single(diff.Files).Kind);
-        Assert.All(diff.Files, file => Assert.Null(file.UnifiedDiff));
+        var changedFile = await Assert.That(diff.Files).HasSingleItem();
+        await Assert.That(changedFile.Kind).IsEqualTo(DiffChangeKind.Modified);
+        await Assert.That(diff.Files).All(file => file.UnifiedDiff == null);
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_MissingContentDocument_TreatsSideAsEmpty()
     {
         await SeedAsync("rev-1", Files("pkgname=one\n"));
@@ -351,19 +349,19 @@ public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
                 Message = "appended",
                 Files = new Dictionary<string, PackageFile>(StringComparer.Ordinal)
             },
-            maxRevisions: 10, ct: TestContext.Current.CancellationToken);
-        await _securityRepository.PromoteHeadAsync(Name, "rev-2", TestContext.Current.CancellationToken);
+            maxRevisions: 10, ct: TestContext.Current!.Execution.CancellationToken);
+        await _securityRepository.PromoteHeadAsync(Name, "rev-2", TestContext.Current!.Execution.CancellationToken);
 
         // rev-2 was never stored, so every file in rev-1 reads as removed rather than dereferencing null.
-        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current.CancellationToken);
+        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(diff);
-        var file = Assert.Single(diff.Files);
-        Assert.Equal(DiffChangeKind.Removed, file.Kind);
-        Assert.Equal(0, file.NewSize);
+        await Assert.That(diff).IsNotNull();
+        var file = await Assert.That(diff.Files).HasSingleItem();
+        await Assert.That(file.Kind).IsEqualTo(DiffChangeKind.Removed);
+        await Assert.That(file.NewSize).IsEqualTo(0);
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_HostilePaths_ClassifiedWithoutTouchingFilesystem()
     {
         const string traversal = "../../etc/passwd";
@@ -385,18 +383,18 @@ public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
         await SeedAsync("rev-1", old);
         await AppendAsync("rev-2", changed);
 
-        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current.CancellationToken);
+        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(diff);
+        await Assert.That(diff).IsNotNull();
         var byPath = diff.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
-        Assert.Equal(2, diff.ChangedFileCount);
-        Assert.All(byPath.Values, file => Assert.Equal(DiffChangeKind.Modified, file.Kind));
+        await Assert.That(diff.ChangedFileCount).IsEqualTo(2);
+        await Assert.That(byPath.Values).All(file => file.Kind == DiffChangeKind.Modified);
         // The paths reach the differ verbatim; making a temp tree safe is the differ's job, not this layer's.
-        Assert.Contains(_differ.Calls, entry => string.Equals(entry.Path, traversal, StringComparison.Ordinal));
-        Assert.Contains(_differ.Calls, entry => string.Equals(entry.Path, spaced, StringComparison.Ordinal));
+        await Assert.That(_differ.Calls).Contains(entry => string.Equals(entry.Path, traversal, StringComparison.Ordinal));
+        await Assert.That(_differ.Calls).Contains(entry => string.Equals(entry.Path, spaced, StringComparison.Ordinal));
     }
 
-    [Fact]
+    [Test]
     public async Task GetDiffAsync_FlaggedRevision_GatesBannerButNotDiff()
     {
         await SeedAsync("rev-1", Files("pkgname=one\n"), SecurityStatus.Flagged);
@@ -404,12 +402,12 @@ public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
         await _securityRepository.ScanRevisionAsync(Name, "rev-2", SecurityStatus.Flagged,
             new SecurityFinding("evil-curl", FindingSeverity.High, "pipes curl into sh", "", "PKGBUILD"));
 
-        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current.CancellationToken);
+        var diff = await _service.GetDiffAsync(Name, "rev-1", "rev-2", TestContext.Current!.Execution.CancellationToken);
 
-        Assert.NotNull(diff);
+        await Assert.That(diff).IsNotNull();
         // Same posture as the Files tab: a flagged revision is still inspectable in the UI.
-        Assert.False(diff.Access.Allowed);
-        Assert.Single(diff.Files);
+        await Assert.That(diff.Access.Allowed).IsFalse();
+        await Assert.That(diff.Files).HasSingleItem();
     }
 
     private static PackageFile File(string content) => PackageFileFactory.FromText(content);
@@ -461,7 +459,7 @@ public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
                 Message = "seed",
                 Files = files
             },
-            TestContext.Current.CancellationToken);
+            TestContext.Current!.Execution.CancellationToken);
 
         if (status is not null)
             await _securityRepository.ScanRevisionAsync(Name, sha, status.Value);
@@ -483,6 +481,6 @@ public sealed class PackageDetailsServiceDiffTests : IAsyncLifetime
                 Message = "appended",
                 Files = files
             },
-            maxRevisions: 10, ct: TestContext.Current.CancellationToken);
+            maxRevisions: 10, ct: TestContext.Current!.Execution.CancellationToken);
     }
 }

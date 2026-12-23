@@ -2,7 +2,6 @@ using Atoll.Api.Services.Packages.Persistence;
 using Atoll.Api.Services.Security.Persistence;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
-using Xunit;
 
 namespace Atoll.Api.Tests.Support;
 
@@ -16,8 +15,8 @@ public sealed class BsonDateSerializationTests
     // Sub-millisecond digits on purpose: BSON dates keep only milliseconds.
     private static readonly DateTimeOffset Instant = new DateTimeOffset(2026, 11, 26, 21, 33, 20, 50, TimeSpan.Zero).AddTicks(8018);
 
-    [Fact]
-    public void PersistedDocuments_DateMembers_SerializeAsBsonDates()
+    [Test]
+    public async Task PersistedDocuments_DateMembers_SerializeAsBsonDates()
     {
         var package = new PackageDocument
         {
@@ -31,32 +30,32 @@ public sealed class BsonDateSerializationTests
         var scan = new PackageSecurityScanDocument { ScannedAt = Instant, LeaseUntil = Instant }.ToBsonDocument();
         var exclusion = new SeedExclusionDocument { FirstSeenUtc = Instant, LastSeenUtc = Instant }.ToBsonDocument();
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(BsonType.DateTime, package["createdAt"].BsonType);
-            Assert.Equal(BsonType.DateTime, package["updatedAt"].BsonType);
-            Assert.Equal(BsonType.DateTime, package["lastSyncAttemptAt"].BsonType);
-            Assert.Equal(BsonType.DateTime, package["lastSyncSucceededAt"].BsonType);
-            Assert.Equal(BsonType.DateTime, package["revisions"][0]["createdAt"].BsonType);
-            Assert.Equal(BsonType.DateTime, revision["createdAt"].BsonType);
-            Assert.Equal(BsonType.DateTime, scan["scannedAt"].BsonType);
-            Assert.Equal(BsonType.DateTime, scan["leaseUntil"].BsonType);
-            Assert.Equal(BsonType.DateTime, exclusion["firstSeenUtc"].BsonType);
-            Assert.Equal(BsonType.DateTime, exclusion["lastSeenUtc"].BsonType);
-        });
+            await Assert.That(package["createdAt"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(package["updatedAt"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(package["lastSyncAttemptAt"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(package["lastSyncSucceededAt"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(package["revisions"][0]["createdAt"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(revision["createdAt"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(scan["scannedAt"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(scan["leaseUntil"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(exclusion["firstSeenUtc"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(exclusion["lastSeenUtc"].BsonType).IsEqualTo(BsonType.DateTime);
+        }
     }
 
-    [Fact]
-    public void DateWrite_KeepsMillisecondsOnly()
+    [Test]
+    public async Task DateWrite_KeepsMillisecondsOnly()
     {
         var serialized = new PackageRevisionContentDocument { CreatedAt = Instant }.ToBsonDocument();
 
         var stored = serialized["createdAt"].AsBsonDateTime.ToUniversalTime();
-        Assert.Equal(new DateTime(2026, 11, 26, 21, 33, 20, 50, DateTimeKind.Utc), stored);
+        await Assert.That(stored).IsEqualTo(new DateTime(2026, 11, 26, 21, 33, 20, 50, DateTimeKind.Utc));
     }
 
-    [Fact]
-    public void LegacyEmbeddedDates_DeserializeWithTickPrecision()
+    [Test]
+    public async Task LegacyEmbeddedDates_DeserializeWithTickPrecision()
     {
         // The exact shape written before the serializer registration, as found on production.
         var legacy = BsonDocument.Parse(
@@ -79,12 +78,12 @@ public sealed class BsonDateSerializationTests
         var package = BsonSerializer.Deserialize<PackageDocument>(legacy);
         var scan = BsonSerializer.Deserialize<PackageSecurityScanDocument>(legacyScan);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(Instant, package.CreatedAt);
-            Assert.Equal(Instant, package.LastSyncAttemptAt);
-            Assert.Equal(Instant, package.Revisions[0].CreatedAt);
-            Assert.Equal(Instant, scan.LeaseUntil);
-        });
+            await Assert.That(package.CreatedAt).IsEqualTo(Instant);
+            await Assert.That(package.LastSyncAttemptAt).IsEqualTo(Instant);
+            await Assert.That(package.Revisions[0].CreatedAt).IsEqualTo(Instant);
+            await Assert.That(scan.LeaseUntil).IsEqualTo(Instant);
+        }
     }
 }

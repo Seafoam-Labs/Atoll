@@ -5,40 +5,46 @@ using Atoll.Api.Tests.Fakes;
 using Atoll.Api.Tests.Support;
 using MongoDB.Bson;
 using MongoDB.Driver;
-using Xunit;
 using Atoll.Api.Services.Packages.Persistence;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Packages;
 
-[Trait("Category", "RequiresMongo")]
-public sealed class MongoPackageRepositoryTests : IAsyncLifetime
+[Property("Category", "RequiresMongo")]
+[ClassDataSource<MongoFixture>(Shared = SharedType.PerAssembly)]
+public sealed class MongoPackageRepositoryTests
 {
     private const string RevisionCollection = "package-revisions";
 
-    private readonly IMongoClient _client;
-    private readonly string _database;
-    private readonly MongoPackageRepository _repo;
+    private readonly MongoFixture _fixture;
+    private IMongoClient _client = null!;
+    private string _database = null!;
+    private MongoPackageRepository _repo = null!;
 
-    public MongoPackageRepositoryTests()
+    public MongoPackageRepositoryTests(MongoFixture fixture)
     {
-        Assert.SkipUnless(MongoFixture.IsAvailable, $"Mongo unavailable: {MongoFixture.UnavailableReason}");
+        _fixture = fixture;
+    }
 
-        _client = MongoRepositoryFactory.CreateClient();
+    [Before(Test)]
+    public void Initialize()
+    {
+        if (!_fixture.IsAvailable)
+            Skip.Test($"Mongo unavailable: {_fixture.UnavailableReason}");
+
+        _client = MongoRepositoryFactory.CreateClient(_fixture);
         _database = MongoRepositoryFactory.NewDatabaseName();
-        _repo = MongoRepositoryFactory.CreatePackageRepository(_client, _database);
+        _repo = MongoRepositoryFactory.CreatePackageRepository(_fixture, _client, _database);
     }
 
-    public ValueTask InitializeAsync()
+    [After(Test)]
+    public async Task CleanupAsync()
     {
-        return ValueTask.CompletedTask;
+        if (_client is not null)
+            await MongoRepositoryFactory.DropDatabaseAsync(_client, _database);
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await MongoRepositoryFactory.DropDatabaseAsync(_client, _database);
-    }
-
-    [Fact]
+    [Test]
     public async Task InsertSeedAsync_SameIdTwice_ThrowsPackageConflictException()
     {
         var (firstDoc, firstRevision) = NewSeed("pkg/shelly", "shelly");
@@ -48,11 +54,11 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
 
         await _repo.InsertSeedAsync(firstDoc, firstRevision, CancellationToken.None);
 
-        await Assert.ThrowsAsync<PackageConflictException>(async () =>
+        await Assert.ThrowsExactlyAsync<PackageConflictException>(async () =>
             await _repo.InsertSeedAsync(secondDoc, secondRevision, CancellationToken.None));
     }
 
-    [Fact]
+    [Test]
     public async Task InsertSeedAsync_NewSeed_StampsCurrentSchemaVersionOnBothDocuments()
     {
         var (doc, revision) = NewSeed("pkg/shelly", "shelly");
@@ -61,16 +67,16 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
         var head = await _repo.GetHeadAsync("shelly", CancellationToken.None);
         var storedRevision = await _repo.GetRevisionAsync("shelly", "rev-0", CancellationToken.None);
 
-        Assert.NotNull(head);
-        Assert.NotNull(storedRevision);
-        Assert.Multiple(() =>
+        await Assert.That(head).IsNotNull();
+        await Assert.That(storedRevision).IsNotNull();
+        using (Assert.Multiple())
         {
-            Assert.Equal(PackageSchema.CurrentVersion, head.SchemaVersion);
-            Assert.Equal(PackageSchema.CurrentVersion, storedRevision.SchemaVersion);
-        });
+            await Assert.That(head.SchemaVersion).IsEqualTo(PackageSchema.CurrentVersion);
+            await Assert.That(storedRevision.SchemaVersion).IsEqualTo(PackageSchema.CurrentVersion);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task InsertSeedAsync_NewSeed_WritesContentBytesAndOmitsLegacyContent()
     {
         byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0xFF, 0xFE];
@@ -106,15 +112,15 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
             .FirstAsync(CancellationToken.None);
         var file = raw["files"].AsBsonDocument["icon64.png"].AsBsonDocument;
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(BsonType.Binary, file["contentBytes"].BsonType);
-            Assert.False(file.Contains("content"));
-            Assert.Equal(png, file["contentBytes"].AsByteArray);
-        });
+            await Assert.That(file["contentBytes"].BsonType).IsEqualTo(BsonType.Binary);
+            await Assert.That(file.Contains("content")).IsFalse();
+            await Assert.That(file["contentBytes"].AsByteArray).IsEquivalentTo(png, CollectionOrdering.Matching);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task InsertSeedAsync_NewSeed_WritesDatesAsBsonDates()
     {
         var (doc, revision) = NewSeed("pkg/shelly", "shelly");
@@ -131,17 +137,17 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
             Builders<BsonDocument>.Filter.Gte("createdAt", DateTime.UtcNow.AddHours(-1)),
             cancellationToken: CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(BsonType.DateTime, rawPackage["createdAt"].BsonType);
-            Assert.Equal(BsonType.DateTime, rawPackage["updatedAt"].BsonType);
-            Assert.Equal(BsonType.DateTime, rawPackage["revisions"][0]["createdAt"].BsonType);
-            Assert.Equal(BsonType.DateTime, rawRevision["createdAt"].BsonType);
-            Assert.Equal(1, recentRevisions);
-        });
+            await Assert.That(rawPackage["createdAt"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(rawPackage["updatedAt"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(rawPackage["revisions"][0]["createdAt"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(rawRevision["createdAt"].BsonType).IsEqualTo(BsonType.DateTime);
+            await Assert.That(recentRevisions).IsEqualTo(1);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetHeadAndRevision_LegacyEmbeddedDates_ReadTickPrecision()
     {
         // Documents written before the date serializer was registered stay readable, at full
@@ -184,18 +190,18 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
         var head = await _repo.GetHeadAsync("legacy", CancellationToken.None);
         var stored = await _repo.GetRevisionAsync("legacy", "rev-0", CancellationToken.None);
 
-        Assert.NotNull(head);
-        Assert.NotNull(stored);
-        Assert.Multiple(() =>
+        await Assert.That(head).IsNotNull();
+        await Assert.That(stored).IsNotNull();
+        using (Assert.Multiple())
         {
-            Assert.Equal(instant, head.CreatedAt);
-            Assert.Equal(instant, head.UpdatedAt);
-            Assert.Equal(instant, head.Revisions[0].CreatedAt);
-            Assert.Equal(instant, stored.CreatedAt);
-        });
+            await Assert.That(head.CreatedAt).IsEqualTo(instant);
+            await Assert.That(head.UpdatedAt).IsEqualTo(instant);
+            await Assert.That(head.Revisions[0].CreatedAt).IsEqualTo(instant);
+            await Assert.That(stored.CreatedAt).IsEqualTo(instant);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetRevisionAsync_LegacyContentString_ReEncodesToTheSameBytes()
     {
         var content = "pkgname=legacy\n";
@@ -225,17 +231,17 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
         var stored = await _repo.GetRevisionAsync("legacy", "rev-0", CancellationToken.None);
         var file = stored!.Files["PKGBUILD"];
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Null(file.ContentBytes);
-            Assert.Equal(content, file.ContentText);
-            Assert.Equal(bytes, file.Content);
-            Assert.Equal(bytes.Length, file.Size);
-            Assert.Equal(hash, file.Hash);
-        });
+            await Assert.That(file.ContentBytes).IsNull();
+            await Assert.That(file.ContentText).IsEqualTo(content);
+            await Assert.That(file.Content).IsEquivalentTo(bytes, CollectionOrdering.Matching);
+            await Assert.That(file.Size).IsEqualTo(bytes.Length);
+            await Assert.That(file.Hash).IsEqualTo(hash);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task AppendRevisionAsync_BeyondMaxRevisions_CapsEmbeddedHistory()
     {
         const int maxRevisions = 5;
@@ -248,25 +254,25 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
 
         var head = await _repo.GetHeadAsync("shelly", CancellationToken.None);
 
-        Assert.NotNull(head);
-        Assert.Multiple(() =>
+        await Assert.That(head).IsNotNull();
+        using (Assert.Multiple())
         {
-            Assert.Equal(maxRevisions, head.Revisions.Count);
+            await Assert.That(head.Revisions.Count).IsEqualTo(maxRevisions);
             // Newest revision is pushed at position 0.
-            Assert.Equal("rev-10", head.Revisions[0].RevisionId);
-            Assert.Equal("rev-10", head.HeadRevisionId);
-        });
+            await Assert.That(head.Revisions[0].RevisionId).IsEqualTo("rev-10");
+            await Assert.That(head.HeadRevisionId).IsEqualTo("rev-10");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task AppendRevisionAsync_UnknownPackage_ThrowsKeyNotFoundException()
     {
-        await Assert.ThrowsAsync<KeyNotFoundException>(async () => await AppendAsync(
+        await Assert.ThrowsExactlyAsync<KeyNotFoundException>(async () => await AppendAsync(
             "missing",
             NewRevisionContent("missing", "rev-1", "commit 1")));
     }
 
-    [Fact]
+    [Test]
     public async Task GetRevisionAsync_AppendedRevision_ReturnsStoredContent()
     {
         var (doc, revision) = NewSeed("pkg/shelly", "shelly");
@@ -277,17 +283,17 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
 
         var stored = await _repo.GetRevisionAsync("shelly", "rev-a", CancellationToken.None);
 
-        Assert.NotNull(stored);
-        Assert.Multiple(() =>
+        await Assert.That(stored).IsNotNull();
+        using (Assert.Multiple())
         {
-            Assert.Equal(PackageSchema.RevisionDocumentId("shelly", "rev-a"), stored.Id);
-            Assert.Equal("rev-a", stored.RevisionId);
-            Assert.Equal("commit a", stored.Message);
-            Assert.Contains("PKGBUILD", stored.Files);
-        });
+            await Assert.That(stored.Id).IsEqualTo(PackageSchema.RevisionDocumentId("shelly", "rev-a"));
+            await Assert.That(stored.RevisionId).IsEqualTo("rev-a");
+            await Assert.That(stored.Message).IsEqualTo("commit a");
+            await Assert.That(stored.Files).ContainsKey("PKGBUILD");
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetHistoryAsync_AfterMultipleAppends_ReturnsNewestFirst()
     {
         var (doc, revision) = NewSeed("pkg/shelly", "shelly");
@@ -298,22 +304,22 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
 
         var history = await _repo.GetHistoryAsync("shelly", CancellationToken.None);
 
-        Assert.Equal(["rev-3", "rev-2", "rev-1", "rev-0"], history.Select(v => v.Sha), StringComparer.Ordinal);
+        await Assert.That(history.Select(v => v.Sha)).IsEquivalentTo(["rev-3", "rev-2", "rev-1", "rev-0"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
     }
 
-    [Fact]
+    [Test]
     public async Task DeleteAsync_ExistingPackage_RemovesDocument()
     {
         var (doc, revision) = NewSeed("pkg/shelly", "shelly");
         await _repo.InsertSeedAsync(doc, revision, CancellationToken.None);
-        Assert.True(await _repo.ExistsAsync("shelly", CancellationToken.None));
+        await Assert.That(await _repo.ExistsAsync("shelly", CancellationToken.None)).IsTrue();
 
         await _repo.DeleteAsync("shelly", CancellationToken.None);
 
-        Assert.False(await _repo.ExistsAsync("shelly", CancellationToken.None));
+        await Assert.That(await _repo.ExistsAsync("shelly", CancellationToken.None)).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task ListIndexPageAsync_ConsecutivePages_ReturnOrderedProjections()
     {
         foreach (var name in new[] { "c-carrot", "a-apple", "e-egg", "b-banana", "d-date" })
@@ -329,22 +335,22 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
         var secondPage = await _repo.ListIndexPageAsync(2, 2, CancellationToken.None);
         var lastRow = await _repo.ListIndexPageAsync(4, 2, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(5, total);
-            Assert.Equal(["a-apple", "b-banana"], firstPage.Select(p => p.Name), StringComparer.Ordinal);
-            Assert.Equal(["c-carrot", "d-date"], secondPage.Select(p => p.Name), StringComparer.Ordinal);
-            Assert.Equal(["e-egg"], lastRow.Select(p => p.Name), StringComparer.Ordinal);
+            await Assert.That(total).IsEqualTo(5);
+            await Assert.That(firstPage.Select(p => p.Name)).IsEquivalentTo(["a-apple", "b-banana"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(secondPage.Select(p => p.Name)).IsEquivalentTo(["c-carrot", "d-date"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(lastRow.Select(p => p.Name)).IsEquivalentTo(["e-egg"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
 
             var apple = firstPage.Single(p => string.Equals(p.Name, "a-apple", StringComparison.Ordinal));
-            Assert.Equal("rev-a2", apple.HeadRevisionId);
-            Assert.Equal(2, apple.RevisionCount);
-            Assert.True(apple.CreatedAt > DateTimeOffset.MinValue);
-            Assert.True(apple.UpdatedAt > DateTimeOffset.MinValue);
-        });
+            await Assert.That(apple.HeadRevisionId).IsEqualTo("rev-a2");
+            await Assert.That(apple.RevisionCount).IsEqualTo(2);
+            await Assert.That(apple.CreatedAt > DateTimeOffset.MinValue).IsTrue();
+            await Assert.That(apple.UpdatedAt > DateTimeOffset.MinValue).IsTrue();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task ListIndexPageAsync_OffsetPage_MatchesInMemoryFake()
     {
         var fake = new InMemoryPackageRepository();
@@ -359,12 +365,10 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
         var fromMongo = await _repo.ListIndexPageAsync(1, 3, CancellationToken.None);
         var fromFake = await fake.ListIndexPageAsync(1, 3, CancellationToken.None);
 
-        Assert.Equal(
-            fromMongo.Select(p => (p.Name, p.HeadRevisionId, p.RevisionCount)),
-            fromFake.Select(p => (p.Name, p.HeadRevisionId, p.RevisionCount)));
+        await Assert.That(fromFake.Select(p => (p.Name, p.HeadRevisionId, p.RevisionCount))).IsEquivalentTo(fromMongo.Select(p => (p.Name, p.HeadRevisionId, p.RevisionCount)), CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task ListIndexEntriesAsync_UnorderedNames_DropsUnknownAndMatchesFake()
     {
         var fake = new InMemoryPackageRepository();
@@ -377,33 +381,31 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
         }
 
         await AppendAsync("a-apple", NewRevisionContent("a-apple", "rev-a2", "second", PkgbuildFiles("a-apple", "rev-a2")));
-        await fake.AppendRevisionAsync("a-apple", NewRevisionContent("a-apple", "rev-a2", "second", PkgbuildFiles("a-apple", "rev-a2")), 10, TestContext.Current.CancellationToken);
+        await fake.AppendRevisionAsync("a-apple", NewRevisionContent("a-apple", "rev-a2", "second", PkgbuildFiles("a-apple", "rev-a2")), 10, TestContext.Current!.Execution.CancellationToken);
 
         var names = new[] { "e-egg", "missing", "a-apple", "c-carrot" };
         var fromMongo = await _repo.ListIndexEntriesAsync(names, CancellationToken.None);
         var fromFake = await fake.ListIndexEntriesAsync(names, CancellationToken.None);
         var empty = await _repo.ListIndexEntriesAsync([], CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(
-                fromMongo.OrderBy(p => p.Name, StringComparer.Ordinal)
-                    .Select(p => (p.Name, p.HeadRevisionId, p.RevisionCount)),
-                fromFake.OrderBy(p => p.Name, StringComparer.Ordinal)
-                    .Select(p => (p.Name, p.HeadRevisionId, p.RevisionCount)));
-            Assert.Equal(3, fromMongo.Count);
+            await Assert.That(fromFake.OrderBy(p => p.Name, StringComparer.Ordinal)
+                    .Select(p => (p.Name, p.HeadRevisionId, p.RevisionCount))).IsEquivalentTo(fromMongo.OrderBy(p => p.Name, StringComparer.Ordinal)
+                    .Select(p => (p.Name, p.HeadRevisionId, p.RevisionCount)), CollectionOrdering.Matching);
+            await Assert.That(fromMongo.Count).IsEqualTo(3);
 
             var apple = fromMongo.Single(p => string.Equals(p.Name, "a-apple", StringComparison.Ordinal));
-            Assert.Equal("rev-a2", apple.HeadRevisionId);
-            Assert.Equal(2, apple.RevisionCount);
-            Assert.True(apple.CreatedAt > DateTimeOffset.MinValue);
-            Assert.True(apple.UpdatedAt > DateTimeOffset.MinValue);
+            await Assert.That(apple.HeadRevisionId).IsEqualTo("rev-a2");
+            await Assert.That(apple.RevisionCount).IsEqualTo(2);
+            await Assert.That(apple.CreatedAt > DateTimeOffset.MinValue).IsTrue();
+            await Assert.That(apple.UpdatedAt > DateTimeOffset.MinValue).IsTrue();
 
-            Assert.Empty(empty);
-        });
+            await Assert.That(empty).IsEmpty();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task ListAsync_QueryShape_IsIndexCoveredWithoutDocumentFetches()
     {
         for (var i = 0; i < 25; i++)
@@ -426,19 +428,19 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
                     }
                 },
                 { "verbosity", "executionStats" }
-            }), cancellationToken: TestContext.Current.CancellationToken);
+            }), cancellationToken: TestContext.Current!.Execution.CancellationToken);
 
         var stages = BsonValues.Named(explain, "stage").Select(value => value.AsString).ToArray();
         var docsExamined = BsonValues.Named(explain, "totalDocsExamined").Sum(value => value.ToInt64());
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Contains("PROJECTION_COVERED", stages, StringComparer.Ordinal);
-            Assert.Equal(0, docsExamined);
-        });
+            await Assert.That(stages).Contains("PROJECTION_COVERED");
+            await Assert.That(docsExamined).IsEqualTo(0);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task ListAsync_SeededNames_ReturnsPackageNameOrder()
     {
         foreach (var name in new[] { "c-carrot", "a-apple", "b-banana" })
@@ -449,10 +451,10 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
 
         var names = await _repo.ListAsync(CancellationToken.None);
 
-        Assert.Equal(["a-apple", "b-banana", "c-carrot"], names, StringComparer.Ordinal);
+        await Assert.That(names).IsEquivalentTo(["a-apple", "b-banana", "c-carrot"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
     }
 
-    [Fact]
+    [Test]
     public async Task AppendRevisionAsync_BeyondMaxRevisions_EvictsRevisionDocuments()
     {
         const int maxRevisions = 5;
@@ -469,7 +471,7 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
                 CancellationToken.None);
 
         var head = await _repo.GetHeadAsync("shelly", CancellationToken.None);
-        Assert.NotNull(head);
+        await Assert.That(head).IsNotNull();
 
         var retained = new List<PackageRevisionContentDocument?>();
         for (var i = 6; i <= 10; i++)
@@ -481,21 +483,19 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
 
         var revisionDocCount = await CountRevisionDocsAsync("shelly");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(maxRevisions, head.Revisions.Count);
-            Assert.Equal(
-                ["rev-10", "rev-9", "rev-8", "rev-7", "rev-6"],
-                head.Revisions.Select(r => r.RevisionId), StringComparer.Ordinal);
-            Assert.Equal(maxRevisions, revisionDocCount);
-            Assert.All(retained, Assert.NotNull);
-            Assert.All(evicted, Assert.Null);
+            await Assert.That(head.Revisions.Count).IsEqualTo(maxRevisions);
+            await Assert.That(head.Revisions.Select(r => r.RevisionId)).IsEquivalentTo(["rev-10", "rev-9", "rev-8", "rev-7", "rev-6"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+            await Assert.That(revisionDocCount).IsEqualTo(maxRevisions);
+            await Assert.That(retained).All(x => x != null);
+            await Assert.That(evicted).All(x => x == null);
             // The evicted ids are reported so the caller can cascade scan-row deletion.
-            Assert.Equal(["rev-5"], lastEvicted, StringComparer.Ordinal);
-        });
+            await Assert.That(lastEvicted).IsEquivalentTo(["rev-5"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task AppendRevisionAsync_ReappearingContentHash_IsNotEvicted()
     {
         const int maxRevisions = 2;
@@ -514,16 +514,16 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
         var revA = await _repo.GetRevisionAsync("shelly", "rev-a", CancellationToken.None);
         var history = await _repo.GetHistoryAsync("shelly", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.NotNull(revB);
-            Assert.NotNull(revC);
-            Assert.Null(revA);
-            Assert.Equal(["rev-b", "rev-c"], history.Select(v => v.Sha), StringComparer.Ordinal);
-        });
+            await Assert.That(revB).IsNotNull();
+            await Assert.That(revC).IsNotNull();
+            await Assert.That(revA).IsNull();
+            await Assert.That(history.Select(v => v.Sha)).IsEquivalentTo(["rev-b", "rev-c"], CollectionOrdering.Matching).Using(StringComparer.Ordinal);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task TrimExcessRevisionsAsync_OverCap_TrimsAndEvictsRevisionDocuments()
     {
         const int maxRevisions = 5;
@@ -548,29 +548,31 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
         var retainedOldest = await _repo.GetRevisionAsync("shelly", "rev-2", CancellationToken.None);
         var secondPass = await _repo.TrimExcessRevisionsAsync(maxRevisions, CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(1, trimmed.TrimmedPackages);
-            Assert.Equal(0, secondPass.TrimmedPackages);
-            Assert.Empty(secondPass.Evicted);
-            Assert.NotNull(head);
-            Assert.Equal(
-                ["rev-6", "rev-5", "rev-4", "rev-3", "rev-2"],
-                head.Revisions.Select(r => r.RevisionId), StringComparer.Ordinal);
-            Assert.Equal("rev-6", head.HeadRevisionId);
-            Assert.Equal(maxRevisions, revisionDocCount);
-            Assert.Null(evictedFirst);
-            Assert.Null(evictedSecond);
-            Assert.NotNull(retainedOldest);
-            Assert.Single(untouched!.Revisions);
+            await Assert.That(trimmed.TrimmedPackages).IsEqualTo(1);
+            await Assert.That(secondPass.TrimmedPackages).IsEqualTo(0);
+            await Assert.That(secondPass.Evicted).IsEmpty();
+            await Assert.That(head).IsNotNull();
+            await Assert.That(head.Revisions.Select(r => r.RevisionId))
+                .IsEquivalentTo(["rev-6", "rev-5", "rev-4", "rev-3", "rev-2"], CollectionOrdering.Matching)
+                .Using(StringComparer.Ordinal);
+            await Assert.That(head.HeadRevisionId).IsEqualTo("rev-6");
+            await Assert.That(revisionDocCount).IsEqualTo(maxRevisions);
+            await Assert.That(evictedFirst).IsNull();
+            await Assert.That(evictedSecond).IsNull();
+            await Assert.That(retainedOldest).IsNotNull();
+            await Assert.That(untouched!.Revisions).HasSingleItem();
             // Evicted ids are reported per package for the scan-row cascade.
-            var evicted = Assert.Single(trimmed.Evicted);
-            Assert.Equal("shelly", evicted.PackageName);
-            Assert.Equal(["rev-1", "rev-0"], evicted.RevisionIds, StringComparer.Ordinal);
-        });
+            var evicted = await Assert.That(trimmed.Evicted).HasSingleItem();
+            await Assert.That(evicted.PackageName).IsEqualTo("shelly");
+            await Assert.That(evicted.RevisionIds)
+                .IsEquivalentTo(["rev-1", "rev-0"], CollectionOrdering.Matching)
+                .Using(StringComparer.Ordinal);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task TrimExcessRevisionsAsync_UnderCap_IsNoOp()
     {
         var (doc, revision) = NewSeed("pkg/shelly", "shelly");
@@ -582,17 +584,17 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
         var head = await _repo.GetHeadAsync("shelly", CancellationToken.None);
         var revisionDocCount = await CountRevisionDocsAsync("shelly");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(0, trimmed.TrimmedPackages);
-            Assert.Empty(trimmed.Evicted);
-            Assert.NotNull(head);
-            Assert.Equal(2, head.Revisions.Count);
-            Assert.Equal(2, revisionDocCount);
-        });
+            await Assert.That(trimmed.TrimmedPackages).IsEqualTo(0);
+            await Assert.That(trimmed.Evicted).IsEmpty();
+            await Assert.That(head).IsNotNull();
+            await Assert.That(head.Revisions.Count).IsEqualTo(2);
+            await Assert.That(revisionDocCount).IsEqualTo(2);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task DeleteAsync_ExistingPackage_CascadesToRevisionDocuments()
     {
         var (doc, revision) = NewSeed("pkg/shelly", "shelly");
@@ -607,15 +609,15 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
         var rev1 = await _repo.GetRevisionAsync("shelly", "rev-1", CancellationToken.None);
         var remainingRevisionDocs = await CountRevisionDocsAsync("shelly");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Null(rev0);
-            Assert.Null(rev1);
-            Assert.Equal(0, remainingRevisionDocs);
-        });
+            await Assert.That(rev0).IsNull();
+            await Assert.That(rev1).IsNull();
+            await Assert.That(remainingRevisionDocs).IsEqualTo(0);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task InsertSeedAsync_ConflictingSeed_LeavesNoOrphanRevisionDocument()
     {
         var (firstDoc, firstRevision) = NewSeed("pkg/shelly", "shelly");
@@ -625,19 +627,19 @@ public sealed class MongoPackageRepositoryTests : IAsyncLifetime
 
         await _repo.InsertSeedAsync(firstDoc, firstRevision, CancellationToken.None);
 
-        await Assert.ThrowsAsync<PackageConflictException>(async () =>
+        await Assert.ThrowsExactlyAsync<PackageConflictException>(async () =>
             await _repo.InsertSeedAsync(secondDoc, secondRevision, CancellationToken.None));
 
         var remainingRevisionDocs = await CountRevisionDocsAsync("shelly");
         var secondRevisionDoc = await _repo.GetRevisionAsync("shelly", "rev-0b", CancellationToken.None);
         var firstRevisionDoc = await _repo.GetRevisionAsync("shelly", "rev-0", CancellationToken.None);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(1, remainingRevisionDocs);
-            Assert.Null(secondRevisionDoc);
-            Assert.NotNull(firstRevisionDoc);
-        });
+            await Assert.That(remainingRevisionDocs).IsEqualTo(1);
+            await Assert.That(secondRevisionDoc).IsNull();
+            await Assert.That(firstRevisionDoc).IsNotNull();
+        }
     }
 
     private Task AppendAsync(string packageName, PackageRevisionContentDocument revision, int maxRevisions = 10)

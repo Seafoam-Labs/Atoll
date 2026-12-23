@@ -3,7 +3,7 @@ using System.Text.Json;
 using Atoll.Api.Services.Packages.Persistence;
 using Atoll.Api.Services.Security;
 using Atoll.Api.Tests.Support;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Endpoints;
 
@@ -33,7 +33,7 @@ public sealed class PackageContentEndpointsTests : IDisposable
         _factory.Dispose();
     }
 
-    [Fact]
+    [Test]
     public async Task GetPackage_TextOnly_OmitsBinaryFiles()
     {
         await SeedAsync(("PKGBUILD", "pkgname=test\n"u8.ToArray()));
@@ -41,14 +41,14 @@ public sealed class PackageContentEndpointsTests : IDisposable
         using var body = await GetJsonAsync("/v1/packages/pkg");
 
         var files = body.RootElement.GetProperty("files");
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("pkgname=test\n", files.GetProperty("PKGBUILD").GetString());
-            Assert.False(body.RootElement.TryGetProperty("binaryFiles", out _));
-        });
+            await Assert.That(files.GetProperty("PKGBUILD").GetString()).IsEqualTo("pkgname=test\n");
+            await Assert.That(body.RootElement.TryGetProperty("binaryFiles", out _)).IsFalse();
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetPackage_BinaryFile_MovesToBinaryFilesAsBase64()
     {
         await SeedAsync(
@@ -58,17 +58,17 @@ public sealed class PackageContentEndpointsTests : IDisposable
         using var body = await GetJsonAsync("/v1/packages/pkg");
 
         var files = body.RootElement.GetProperty("files");
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal("pkgname=test\n", files.GetProperty("PKGBUILD").GetString());
-            Assert.False(files.TryGetProperty("icon64.png", out _));
+            await Assert.That(files.GetProperty("PKGBUILD").GetString()).IsEqualTo("pkgname=test\n");
+            await Assert.That(files.TryGetProperty("icon64.png", out _)).IsFalse();
 
             var base64 = body.RootElement.GetProperty("binaryFiles").GetProperty("icon64.png").GetString();
-            Assert.Equal(PngBytes, Convert.FromBase64String(base64!));
-        });
+            await Assert.That(Convert.FromBase64String(base64!)).IsEquivalentTo(PngBytes, CollectionOrdering.Matching);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task GetPackageVersion_BinaryFile_UsesSameSplit()
     {
         await SeedAsync(
@@ -78,19 +78,19 @@ public sealed class PackageContentEndpointsTests : IDisposable
         using var body = await GetJsonAsync("/v1/packages/pkg/versions/rev-1");
 
         var files = body.RootElement.GetProperty("files");
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.False(files.TryGetProperty("icon64.png", out _));
+            await Assert.That(files.TryGetProperty("icon64.png", out _)).IsFalse();
             var base64 = body.RootElement.GetProperty("binaryFiles").GetProperty("icon64.png").GetString();
-            Assert.Equal(PngBytes, Convert.FromBase64String(base64!));
-        });
+            await Assert.That(Convert.FromBase64String(base64!)).IsEquivalentTo(PngBytes, CollectionOrdering.Matching);
+        }
     }
 
     private async Task<JsonDocument> GetJsonAsync(string path)
     {
-        var response = await _client.GetAsync(path, TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var response = await _client.GetAsync(path, TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        var json = await response.Content.ReadAsStringAsync(TestContext.Current!.Execution.CancellationToken);
         return JsonDocument.Parse(json);
     }
 
@@ -129,7 +129,7 @@ public sealed class PackageContentEndpointsTests : IDisposable
                     file => PackageFileFactory.FromBytes(file.Bytes),
                     StringComparer.Ordinal)
             },
-            TestContext.Current.CancellationToken);
+            TestContext.Current!.Execution.CancellationToken);
         await _factory.SecurityRepository.ScanRevisionAsync("pkg", "rev-1", SecurityStatus.Verified);
     }
 }

@@ -1,6 +1,6 @@
+using System.IO;
 using Atoll.Api.Services.Catalog;
 using Atoll.Api.Services.Catalog.Indexing;
-using Xunit;
 
 namespace Atoll.Api.Tests.Support;
 
@@ -47,7 +47,7 @@ internal static class TestData
     internal static async Task<string> WriteSamplePackagesAsync()
     {
         var path = Path.Combine(Path.GetTempPath(), $"atoll-test-{Guid.NewGuid():N}.json");
-        await File.WriteAllTextAsync(path, SamplePackagesJson, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(path, SamplePackagesJson, TestContext.Current!.Execution.CancellationToken);
         return path;
     }
 

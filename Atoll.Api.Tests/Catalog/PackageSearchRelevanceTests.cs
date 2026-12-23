@@ -1,14 +1,14 @@
 using Atoll.Api.Services.Catalog;
 using Atoll.Api.Services.Catalog.Indexing;
 using Microsoft.Extensions.Options;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Atoll.Api.Tests.Catalog;
 
 public class PackageSearchRelevanceTests
 {
-    [Fact]
-    public void Rank_SingleTerm_OrdersByTheTierLadder()
+    [Test]
+    public async Task Rank_SingleTerm_OrdersByTheTierLadder()
     {
         var snapshot = Index(
             Pkg("vim"),
@@ -20,33 +20,29 @@ public class PackageSearchRelevanceTests
 
         var hits = PackageSearchEngine.Rank(snapshot, "vim");
 
-        Assert.Equal(
-            ["vim", "editor-x", "vim-extra", "foo-vim-bar", "foo-vimtool", "editor-plus"],
-            Names(hits));
-        Assert.Equal(
-            [
+        await Assert.That(Names(hits)).IsEquivalentTo(["vim", "editor-x", "vim-extra", "foo-vim-bar", "foo-vimtool", "editor-plus"], CollectionOrdering.Matching);
+        await Assert.That([.. hits.Select(hit => hit.Tier)]).IsEquivalentTo([
                 SearchTier.ExactName, SearchTier.ExactProvides, SearchTier.NamePrefix, SearchTier.NameToken,
                 SearchTier.NameTokenPrefix, SearchTier.WordPosting
-            ],
-            [.. hits.Select(hit => hit.Tier)]);
+            ], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Rank_BareInfixNames_AreNotCandidates()
+    [Test]
+    public async Task Rank_BareInfixNames_AreNotCandidates()
     {
         // A substring that is neither a name prefix nor a cleaned name token resolves nothing: the
         // infix tier was dropped when retrieval moved onto the index structures.
         var snapshot = Index(Pkg("neovim-git"), Pkg("crust-git"), Pkg("vim"), Pkg("rust"));
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(["vim"], Names(PackageSearchEngine.Rank(snapshot, "vim")));
-            Assert.Equal(["rust"], Names(PackageSearchEngine.Rank(snapshot, "rust")));
-        });
+            await Assert.That(Names(PackageSearchEngine.Rank(snapshot, "vim"))).IsEquivalentTo(["vim"], CollectionOrdering.Matching);
+            await Assert.That(Names(PackageSearchEngine.Rank(snapshot, "rust"))).IsEquivalentTo(["rust"], CollectionOrdering.Matching);
+        }
     }
 
-    [Fact]
-    public void Rank_CaseVariantsOfAName_ResolveAsExact()
+    [Test]
+    public async Task Rank_CaseVariantsOfAName_ResolveAsExact()
     {
         // Case variants compare equal in the sorted-name order, so the exact run has to be walked in
         // full rather than stopped at the binary search's landing slot.
@@ -54,28 +50,28 @@ public class PackageSearchRelevanceTests
 
         var hits = PackageSearchEngine.Rank(snapshot, "vim");
 
-        Assert.Equal(["VIM", "Vim", "vim"], Names(hits));
-        Assert.All(hits, hit => Assert.Equal(SearchTier.ExactName, hit.Tier));
+        await Assert.That(Names(hits)).IsEquivalentTo(["VIM", "Vim", "vim"], CollectionOrdering.Matching);
+        await Assert.That(hits).All(hit => hit.Tier == SearchTier.ExactName);
     }
 
-    [Fact]
-    public void Rank_NameMatching_FoldsOnlyByOrdinalIgnoreCase()
+    [Test]
+    public async Task Rank_NameMatching_FoldsOnlyByOrdinalIgnoreCase()
     {
         // OrdinalIgnoreCase folds a dotted i to I but keeps dotless ı and dotted İ apart. The sorted
         // run is located with the same comparison the walk re-tests, so the index cannot widen or
         // narrow the served set relative to the predicate it replaced.
         var snapshot = Index(Pkg("İstanbul-theme"), Pkg("istanbul-theme"), Pkg("ıspanak-theme"));
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(["istanbul-theme"], Names(PackageSearchEngine.Rank(snapshot, "istanbul")));
-            Assert.Equal(["istanbul-theme"], Names(PackageSearchEngine.Rank(snapshot, "I")));
-            Assert.Equal(["ıspanak-theme"], Names(PackageSearchEngine.Rank(snapshot, "ıspanak")));
-        });
+            await Assert.That(Names(PackageSearchEngine.Rank(snapshot, "istanbul"))).IsEquivalentTo(["istanbul-theme"], CollectionOrdering.Matching);
+            await Assert.That(Names(PackageSearchEngine.Rank(snapshot, "I"))).IsEquivalentTo(["istanbul-theme"], CollectionOrdering.Matching);
+            await Assert.That(Names(PackageSearchEngine.Rank(snapshot, "ıspanak"))).IsEquivalentTo(["ıspanak-theme"], CollectionOrdering.Matching);
+        }
     }
 
-    [Fact]
-    public void Rank_MultiTerm_OrdersFullCoverageAbovePartialThenByName()
+    [Test]
+    public async Task Rank_MultiTerm_OrdersFullCoverageAbovePartialThenByName()
     {
         var snapshot = Index(
             Pkg("vim-editor"),
@@ -84,21 +80,21 @@ public class PackageSearchRelevanceTests
 
         var hits = PackageSearchEngine.Rank(snapshot, "vim editor");
 
-        Assert.Equal(["vim-editor", "editor-only", "vim-only"], Names(hits));
-        Assert.Multiple(() =>
+        await Assert.That(Names(hits)).IsEquivalentTo(["vim-editor", "editor-only", "vim-only"], CollectionOrdering.Matching);
+        using (Assert.Multiple())
         {
-            Assert.Equal(2, hits[0].MatchedTermCount);
-            Assert.Equal(1, hits[1].MatchedTermCount);
-            Assert.Equal(1, hits[2].MatchedTermCount);
-        });
+            await Assert.That(hits[0].MatchedTermCount).IsEqualTo(2);
+            await Assert.That(hits[1].MatchedTermCount).IsEqualTo(1);
+            await Assert.That(hits[2].MatchedTermCount).IsEqualTo(1);
+        }
     }
 
-    [Theory]
-    [InlineData("neovim-git")]
-    [InlineData("yay-git")]
-    [InlineData("paru-git")]
-    [InlineData("visual-studio-code-bin")]
-    public void Rank_ExactCompoundName_RanksFirstAndStaysOneTerm(string name)
+    [Test]
+    [Arguments("neovim-git")]
+    [Arguments("yay-git")]
+    [Arguments("paru-git")]
+    [Arguments("visual-studio-code-bin")]
+    public async Task Rank_ExactCompoundName_RanksFirstAndStaysOneTerm(string name)
     {
         // The segment resolves through its parts too, so the wider family becomes a candidate; the
         // exact name still wins on the raw-segment tier, and coverage stays one bit because the
@@ -111,28 +107,28 @@ public class PackageSearchRelevanceTests
 
         var hits = PackageSearchEngine.Rank(snapshot, name);
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(name, hits[0].Package.Name);
-            Assert.Equal(SearchTier.ExactName, hits[0].Tier);
-            Assert.Equal(1, hits[0].MatchedTermCount);
-        });
+            await Assert.That(hits[0].Package.Name).IsEqualTo(name);
+            await Assert.That(hits[0].Tier).IsEqualTo(SearchTier.ExactName);
+            await Assert.That(hits[0].MatchedTermCount).IsEqualTo(1);
+        }
     }
 
-    [Fact]
-    public void Rank_CompoundNameAbsent_ReachesItsTokenFamily()
+    [Test]
+    public async Task Rank_CompoundNameAbsent_ReachesItsTokenFamily()
     {
         var snapshot = Index(
             Pkg("arc-gtk-theme", votes: 100), Pkg("arc-gtk-theme-git", votes: 5), Pkg("gtk-theme-numix"));
 
         var hits = PackageSearchEngine.Rank(snapshot, "gtk-theme-arc");
 
-        Assert.Equal(["arc-gtk-theme", "arc-gtk-theme-git", "gtk-theme-numix"], Names(hits));
-        Assert.All(hits, hit => Assert.Equal(SearchTier.NameToken, hit.Tier));
+        await Assert.That(Names(hits)).IsEquivalentTo(["arc-gtk-theme", "arc-gtk-theme-git", "gtk-theme-numix"], CollectionOrdering.Matching);
+        await Assert.That(hits).All(hit => hit.Tier == SearchTier.NameToken);
     }
 
-    [Fact]
-    public void Rank_CompoundNamePrefix_BeatsTheTokenFamily()
+    [Test]
+    public async Task Rank_CompoundNamePrefix_BeatsTheTokenFamily()
     {
         // "linux-zen-headers-bin" is a name-prefix hit on the raw segment, so it outranks the
         // token-only matches the parts bring in.
@@ -143,21 +139,21 @@ public class PackageSearchRelevanceTests
 
         var hits = PackageSearchEngine.Rank(snapshot, "linux-zen-headers");
 
-        Assert.Equal(["linux-zen-headers-bin", "linux-zen-git-headers", "linux-headers"], Names(hits));
+        await Assert.That(Names(hits)).IsEquivalentTo(["linux-zen-headers-bin", "linux-zen-git-headers", "linux-headers"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Rank_Provides_ReadsTheRawSegmentVerbatim()
+    [Test]
+    public async Task Rank_Provides_ReadsTheRawSegmentVerbatim()
     {
         var snapshot = Index(Pkg("libegl-provider", provides: ["libEGL.so"]));
 
-        var hit = Assert.Single(PackageSearchEngine.Rank(snapshot, "libEGL.so"));
+        var hit = await Assert.That(PackageSearchEngine.Rank(snapshot, "libEGL.so")).HasSingleItem();
 
-        Assert.Equal(SearchTier.ExactProvides, hit.Tier);
+        await Assert.That(hit.Tier).IsEqualTo(SearchTier.ExactProvides);
     }
 
-    [Fact]
-    public void Rank_SameTier_OrdersByVotesDescendingThenNameAscending()
+    [Test]
+    public async Task Rank_SameTier_OrdersByVotesDescendingThenNameAscending()
     {
         var snapshot = Index(
             Pkg("aaa-tool", votes: 5),
@@ -166,85 +162,86 @@ public class PackageSearchRelevanceTests
 
         var hits = PackageSearchEngine.Rank(snapshot, "tool");
 
-        Assert.Equal(["ccc-tool", "aaa-tool", "bbb-tool"], Names(hits));
+        await Assert.That(Names(hits)).IsEquivalentTo(["ccc-tool", "aaa-tool", "bbb-tool"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Rank_NameMatch_IsCaseInsensitive()
+    [Test]
+    public async Task Rank_NameMatch_IsCaseInsensitive()
     {
         var snapshot = Index(Pkg("shelly-bin"));
 
         var hits = PackageSearchEngine.Rank(snapshot, "SHELLY");
 
-        Assert.Equal(["shelly-bin"], Names(hits));
-        Assert.Equal(SearchTier.NamePrefix, Assert.Single(hits).Tier);
+        await Assert.That(Names(hits)).IsEquivalentTo(["shelly-bin"], CollectionOrdering.Matching);
+        var caseInsensitiveHit = await Assert.That(hits).HasSingleItem();
+        await Assert.That(caseInsensitiveHit.Tier).IsEqualTo(SearchTier.NamePrefix);
     }
 
-    [Fact]
-    public void Rank_ProvidesMatch_IsCaseSensitive()
+    [Test]
+    public async Task Rank_ProvidesMatch_IsCaseSensitive()
     {
         var snapshot = Index(Pkg("provider", provides: ["SHELLY"]));
 
-        Assert.Equal(["provider"], Names(PackageSearchEngine.Rank(snapshot, "SHELLY")));
-        Assert.Empty(PackageSearchEngine.Rank(snapshot, "shelly"));
+        await Assert.That(Names(PackageSearchEngine.Rank(snapshot, "SHELLY"))).IsEquivalentTo(["provider"], CollectionOrdering.Matching);
+        await Assert.That(PackageSearchEngine.Rank(snapshot, "shelly")).IsEmpty();
     }
 
-    [Fact]
-    public void Rank_ProvidesSelfNameFallback_ExactNameWins()
+    [Test]
+    public async Task Rank_ProvidesSelfNameFallback_ExactNameWins()
     {
         // A package with no provides gets a self-name provides entry; P0 must still win over P1.
         var snapshot = Index(Pkg("vim"));
 
-        var hit = Assert.Single(PackageSearchEngine.Rank(snapshot, "vim"));
+        var hit = await Assert.That(PackageSearchEngine.Rank(snapshot, "vim")).HasSingleItem();
 
-        Assert.Equal(SearchTier.ExactName, hit.Tier);
+        await Assert.That(hit.Tier).IsEqualTo(SearchTier.ExactName);
     }
 
-    [Fact]
-    public void Rank_NoMatch_ReturnsEmpty()
+    [Test]
+    public async Task Rank_NoMatch_ReturnsEmpty()
     {
         var snapshot = Index(Pkg("vim"), Pkg("neovim-git"));
 
-        Assert.Empty(PackageSearchEngine.Rank(snapshot, "brwose"));
+        await Assert.That(PackageSearchEngine.Rank(snapshot, "brwose")).IsEmpty();
     }
 
-    [Fact]
-    public void Rank_WhitespaceQuery_ReturnsEmpty()
+    [Test]
+    public async Task Rank_WhitespaceQuery_ReturnsEmpty()
     {
         var snapshot = Index(Pkg("vim"));
 
-        Assert.Empty(PackageSearchEngine.Rank(snapshot, "   "));
+        await Assert.That(PackageSearchEngine.Rank(snapshot, "   ")).IsEmpty();
     }
 
-    [Fact]
-    public void FindByRelevance_DefaultCap_CapsAtFifty()
+    [Test]
+    public async Task FindByRelevance_DefaultCap_CapsAtFifty()
     {
         // 60 name-prefix matches, identical tier/coverage/votes: the total order ends on ordinal name.
         var results = CreateService(Enumerable.Range(0, 60).Select(i => Pkg($"pkg-{i:00}")).ToArray())
             .FindByRelevance("pkg");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(50, results.Length);
-            Assert.Equal("pkg-00", results[0].Name);
-            Assert.Equal("pkg-49", results[^1].Name);
-        });
+            await Assert.That(results.Length).IsEqualTo(50);
+            await Assert.That(results[0].Name).IsEqualTo("pkg-00");
+            await Assert.That(results[^1].Name).IsEqualTo("pkg-49");
+        }
     }
 
-    [Fact]
-    public void FindByRelevance_ConfiguredCap_CapsAtTheConfiguredLimit()
+    [Test]
+    public async Task FindByRelevance_ConfiguredCap_CapsAtTheConfiguredLimit()
     {
         var results = CreateService(
                 [.. Enumerable.Range(0, 60).Select(i => Pkg($"pkg-{i:00}"))],
                 maxRankedResults: 20)
             .FindByRelevance("pkg");
 
-        Assert.Multiple(() =>
+        using (Assert.Multiple())
         {
-            Assert.Equal(20, results.Length);
-            Assert.Equal("pkg-00", results[0].Name);
-            Assert.Equal("pkg-19", results[^1].Name);
-        });
+            await Assert.That(results.Length).IsEqualTo(20);
+            await Assert.That(results[0].Name).IsEqualTo("pkg-00");
+            await Assert.That(results[^1].Name).IsEqualTo("pkg-19");
+        }
     }
 
     private static PackageSearchService CreateService(AurPackageMetadata[] packages, int maxRankedResults = 50)
