@@ -130,10 +130,16 @@ Mongo-backed tests (needs a MongoDB; the bundled compose one works):
 dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --treenode-filter "/*/*/*/*[Category=RequiresMongo]"
 ```
 
-Full suite:
+Default suite (excludes on-demand perf probes):
 
 ```bash
 dotnet test
+```
+
+Full suite (including the perf probes):
+
+```bash
+dotnet test --treenode-filter "/*/*/*/*"
 ```
 
 Skip the Tailwind CSS build during test runs with `-p:SkipTailwind=true`.

@@ -103,7 +103,7 @@ Fast tests without Docker (excludes the on-demand perf probes):
 dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --treenode-filter "/*/*/*/*[(Category!=RequiresGit)&(Category!=RequiresMongo)&(Category!=Perf)]"
 ```
 
-Perf probes (log-only cost measurements):
+Perf probes (log-only cost measurements; run explicitly to override the default exclusion):
 
 ```bash
 dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --treenode-filter "/*/*/*/*[Category=Perf]"
@@ -115,10 +115,16 @@ Mongo-backed tests:
 dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --treenode-filter "/*/*/*/*[Category=RequiresMongo]"
 ```
 
-Full suite:
+Default suite (excludes on-demand perf probes):
 
 ```bash
 dotnet test
+```
+
+Full suite (including the perf probes):
+
+```bash
+dotnet test --treenode-filter "/*/*/*/*"
 ```
 
 ## Notes
