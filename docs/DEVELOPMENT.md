@@ -102,11 +102,21 @@ telemetry.
 
 ## Tests
 
-Fast tests (no Docker, no MongoDB, no Git binary):
+Fast tests (no Docker, no MongoDB, no Git binary; excludes the on-demand perf probes):
 
 ```bash
-dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --treenode-filter "/*/*/*/*[(Category!=RequiresGit)&(Category!=RequiresMongo)]"
+dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --treenode-filter "/*/*/*/*[(Category!=RequiresGit)&(Category!=RequiresMongo)&(Category!=Perf)]"
 ```
+
+Perf probes (log-only cost measurements; excluded from the fast tier because they build
+large synthetic indexes and allocation figures are meaningful only when run in isolation):
+
+```bash
+dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --treenode-filter "/*/*/*/*[Category=Perf]"
+```
+
+For trustworthy measurements, build and run the probe executable directly with detailed output
+as described in `benchmark/README.md`.
 
 Git-backed tests (needs system `git` CLI on `PATH`):
 

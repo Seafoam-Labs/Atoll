@@ -17,8 +17,11 @@ namespace Atoll.Api.Tests.Ui;
 ///
 /// Log-only measurements: output goes through TUnit's test output; run the single test with
 /// <c>--output Detailed</c> and read the table from the runner's detailed test output. Assertions
-/// are scale/behaviour sanity checks, not timing gates, so this is safe to keep in the normal test run.
+/// are scale/behaviour sanity checks, not timing gates; the class is in the <c>Perf</c> category and
+/// excluded from the default fast tier, so run it on demand with
+/// <c>--treenode-filter "/*/*/*/*[Category=Perf]"</c> or the direct executable.
 /// </summary>
+[Property("Category", "Perf")]
 [NotInParallel("Perf")]
 public class PackageCatalogServicePerfTests
 {

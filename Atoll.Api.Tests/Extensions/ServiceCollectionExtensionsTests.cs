@@ -25,6 +25,8 @@ public class ServiceCollectionExtensionsTests
 
         public int MirrorRegistrations { get; private set; }
 
+        public int OtlpExporterRegistrations { get; private set; }
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
@@ -41,6 +43,8 @@ public class ServiceCollectionExtensionsTests
                     .Select(t => t!));
 
                 MirrorRegistrations = services.Count(d => d.ServiceType == typeof(IAurMirror));
+                OtlpExporterRegistrations = services.Count(d =>
+                    string.Equals(d.ServiceType.FullName, "OpenTelemetry.Exporter.UseOtlpExporterRegistration", StringComparison.Ordinal));
 
                 // Stop the workers from running; this probe only observes registrations.
                 services.RemoveAll<IHostedService>();
@@ -101,6 +105,16 @@ public class ServiceCollectionExtensionsTests
 
         if (expectMirror)
             await Assert.That(factory.Services.GetRequiredService<IAurMirror>()).IsNotNull();
+    }
+
+    [Test]
+    public async Task Host_TestingEnvironment_DoesNotRegisterOtlpExporter()
+    {
+        await using var factory = new HostingProbeFactory(new Dictionary<string, string?>(StringComparer.Ordinal));
+
+        _ = factory.Services;
+
+        await Assert.That(factory.OtlpExporterRegistrations).IsEqualTo(0);
     }
 
     [Test]

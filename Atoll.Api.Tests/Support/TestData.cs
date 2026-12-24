@@ -51,7 +51,15 @@ internal static class TestData
         return path;
     }
 
-    internal static SearchIndexData LoadSampleIndexes() => PackageIndexBuilder.Parse(SamplePackagesJson);
+    private static readonly Lazy<SearchIndexData> SampleIndexes = new(
+        () => PackageIndexBuilder.Parse(SamplePackagesJson),
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
+    /// <summary>Shared immutable sample index, parsed once per test process.</summary>
+    internal static SearchIndexData LoadSampleIndexes() => SampleIndexes.Value;
+
+    /// <summary>Fresh parse of the sample JSON, for template equivalence tests.</summary>
+    internal static SearchIndexData ParseSampleIndexesFresh() => PackageIndexBuilder.Parse(SamplePackagesJson);
 
     /// <summary>A catalog entry with every non-essential field empty, for synthetic corpora.</summary>
     internal static AurPackageMetadata Package(string name, long votes = 0, string[]? provides = null)

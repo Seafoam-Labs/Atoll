@@ -32,7 +32,7 @@ public sealed class MongoPackageRepositoryTests
         if (!_fixture.IsAvailable)
             Skip.Test($"Mongo unavailable: {_fixture.UnavailableReason}");
 
-        _client = MongoRepositoryFactory.CreateClient(_fixture);
+        _client = _fixture.Client;
         _database = MongoRepositoryFactory.NewDatabaseName();
         _repo = MongoRepositoryFactory.CreatePackageRepository(_fixture, _client, _database);
     }

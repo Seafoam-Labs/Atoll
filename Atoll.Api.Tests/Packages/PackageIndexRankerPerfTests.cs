@@ -18,8 +18,11 @@ namespace Atoll.Api.Tests.Packages;
 /// exercising <see cref="PackageIndexRanker"/> through <see cref="PackageService.GetIndexPageAsync"/>
 /// with the in-memory repository. Reports a cold sorted request, a cold sort build on a warm name
 /// list, and the steady-state warm page, because each has a different trigger. Log-only: sanity
-/// assertions rather than timing gates, so it stays in the normal test run.
+/// assertions rather than timing gates; the class is in the <c>Perf</c> category and excluded from
+/// the default fast tier, so run it on demand with <c>--treenode-filter "/*/*/*/*[Category=Perf]"</c>
+/// or the direct executable.
 /// </summary>
+[Property("Category", "Perf")]
 [NotInParallel("Perf")]
 public class PackageIndexRankerPerfTests
 {

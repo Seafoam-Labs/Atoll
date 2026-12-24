@@ -39,7 +39,7 @@ internal sealed class MongoApiTestFactory : WebApplicationFactory<Program>
     {
         return MongoRepositoryFactory.CreatePackageRepository(
             _fixture,
-            MongoRepositoryFactory.CreateClient(_fixture),
+            _fixture.Client,
             Database);
     }
 }

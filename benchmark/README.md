@@ -70,7 +70,8 @@ pagination, sort toggle, seeded filter, and broad/narrow queries.
 
 A `ui` p95 increase with flat in-process numbers points at the rendering/HTTP
 leg; both rising points at the search path. Assertions are scale/behaviour
-sanity checks, not timing gates, so the probe stays in the normal test run.
+sanity checks, not timing gates; all three probes carry the `Perf` category and
+are excluded from the default fast tier, so run them on demand.
 
 `Atoll.Api.Tests/Packages/PackageIndexRankerPerfTests.cs` is the same kind of
 probe for the code behind `catalog_sorted`, reporting a cold sorted request, the
@@ -93,7 +94,8 @@ prefixes, a stop-word prefix, the maximum-length term, and the maximum term coun
 
 All three probes report only through TUnit's test output, which `dotnet test` hides
 unless the runner prints detailed output, and parallel test execution inflates the
-allocation columns (the counter is process-wide). Read any probe by building and running
+allocation columns (the counter is process-wide). Run the whole `Perf` category with
+`--treenode-filter "/*/*/*/*[Category=Perf]"`, or read any probe by building and running
 the standalone MTP executable with `--output Detailed` and a `--treenode-filter` that
 selects the class:
 

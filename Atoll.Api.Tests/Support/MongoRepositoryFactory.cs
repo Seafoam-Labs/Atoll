@@ -8,11 +8,6 @@ namespace Atoll.Api.Tests.Support;
 
 internal static class MongoRepositoryFactory
 {
-    public static IMongoClient CreateClient(MongoFixture fixture)
-    {
-        return new MongoClient(fixture.ConnectionString);
-    }
-
     private static IOptions<AtollOptions> CreateOptions(MongoFixture fixture, string database)
     {
         return Options.Create(new AtollOptions

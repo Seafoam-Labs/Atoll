@@ -18,8 +18,11 @@ namespace Atoll.Api.Tests.Catalog;
 /// <c>./Atoll.Api.Tests/bin/Release/net11.0/Atoll.Api.Tests --output Detailed --treenode-filter "/*/*/PackageSearchRelevancePerfTests/*"</c>.
 /// Run it that way for the allocation columns too: <see cref="GC.GetTotalAllocatedBytes"/> is
 /// process-wide, so tests the runner executes in parallel inflate them.
-/// Assertions are shape/sanity checks, not timing gates, so this stays in the normal fast tier.
+/// Assertions are shape/sanity checks, not timing gates; the class is in the <c>Perf</c> category
+/// and excluded from the default fast tier, so it runs only on demand
+/// (<c>--treenode-filter "/*/*/*/*[Category=Perf]"</c>) or via the direct executable.
 /// </summary>
+[Property("Category", "Perf")]
 [NotInParallel("Perf")]
 public class PackageSearchRelevancePerfTests
 {

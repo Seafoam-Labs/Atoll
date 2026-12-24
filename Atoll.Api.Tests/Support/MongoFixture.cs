@@ -1,3 +1,4 @@
+using MongoDB.Driver;
 using TUnit.Core.Interfaces;
 using Testcontainers.MongoDb;
 
@@ -11,13 +12,17 @@ namespace Atoll.Api.Tests;
 public sealed class MongoFixture : IAsyncInitializer, IAsyncDisposable
 {
     private MongoDbContainer? _container;
+    private MongoClient? _client;
 
     public string? UnavailableReason { get; private set; }
 
-    public bool IsAvailable => _container is not null;
+    public bool IsAvailable => _container is not null && _client is not null;
 
     public string ConnectionString =>
         _container?.GetConnectionString() ?? throw new InvalidOperationException("Mongo container is unavailable.");
+
+    public IMongoClient Client =>
+        _client ?? throw new InvalidOperationException("Mongo container is unavailable.");
 
     public async Task InitializeAsync()
     {
@@ -29,9 +34,24 @@ public sealed class MongoFixture : IAsyncInitializer, IAsyncDisposable
 
             // The fixture starts before any test body, and the start is not cancellable by design.
             await _container.StartAsync(CancellationToken.None);
+            _client = new MongoClient(_container.GetConnectionString());
         }
         catch (Exception ex)
         {
+            _client?.Dispose();
+            _client = null;
+            if (_container is not null)
+            {
+                try
+                {
+                    await _container.DisposeAsync();
+                }
+                catch
+                {
+                    // Preserve the startup failure as the unavailable reason.
+                }
+            }
+
             _container = null;
             UnavailableReason = ex.Message;
         }
@@ -39,7 +59,12 @@ public sealed class MongoFixture : IAsyncInitializer, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _client?.Dispose();
+        _client = null;
         if (_container is not null)
+        {
             await _container.DisposeAsync();
+            _container = null;
+        }
     }
 }

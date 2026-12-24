@@ -9,7 +9,7 @@ builder.WebHost.UseStaticWebAssets();
 
 builder.Services.AddAtollOptions(builder.Configuration);
 builder.Services.AddAtollInfrastructure();
-builder.Services.AddAtollObservability();
+builder.Services.AddAtollObservability(builder.Environment);
 builder.Services.AddCachingServices();
 builder.Services.AddCatalogServices();
 builder.Services.AddPackageServices();

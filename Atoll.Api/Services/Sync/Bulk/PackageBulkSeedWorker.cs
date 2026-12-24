@@ -19,6 +19,7 @@ public sealed class PackageBulkSeedWorker(
     IAurMirror mirror,
     BulkSeedStatusStore status,
     IOptions<AtollOptions> options,
+    TimeProvider time,
     ILogger<PackageBulkSeedWorker> logger)
     : BackgroundService
 {
@@ -41,7 +42,7 @@ public sealed class PackageBulkSeedWorker(
                 if (outcome is { backedOff: false, packagesSeeded: 0 })
                 {
                     logger.LogDebug("No packages were seeded; waiting five minutes before the next bulk seed cycle.");
-                    await Task.Delay(TimeSpan.FromMinutes(5), stoppingToken);
+                    await Task.Delay(TimeSpan.FromMinutes(5), time, stoppingToken);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -51,7 +52,7 @@ public sealed class PackageBulkSeedWorker(
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Bulk seed cycle failed; will retry after backoff.");
-                await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+                await Task.Delay(TimeSpan.FromMinutes(1), time, stoppingToken);
             }
 
         logger.LogInformation("Bulk package seeding stopped.");
@@ -66,7 +67,7 @@ public sealed class PackageBulkSeedWorker(
         {
             activity?.SetTag("atoll.bulk_seed.outcome", "index_empty");
             logger.LogDebug("Package index is empty; waiting 15 seconds before the next bulk seed cycle.");
-            await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken);
+            await Task.Delay(TimeSpan.FromSeconds(15), time, stoppingToken);
             return (0, 0, backedOff: true);
         }
 
@@ -88,7 +89,7 @@ public sealed class PackageBulkSeedWorker(
             {
                 activity?.SetTag("atoll.bulk_seed.outcome", "already_seeded");
                 logger.LogDebug("All indexed packages are already seeded; checking for newly indexed packages in one minute.");
-                await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+                await Task.Delay(TimeSpan.FromMinutes(1), time, stoppingToken);
                 return (0, 0, backedOff: true);
             }
 
@@ -106,7 +107,7 @@ public sealed class PackageBulkSeedWorker(
             {
                 activity?.SetTag("atoll.bulk_seed.outcome", "all_excluded");
                 logger.LogDebug("All missing packages are permanently excluded; waiting five minutes before the next bulk seed cycle.");
-                await Task.Delay(TimeSpan.FromMinutes(5), stoppingToken);
+                await Task.Delay(TimeSpan.FromMinutes(5), time, stoppingToken);
                 return (0, 0, backedOff: true);
             }
 
@@ -233,7 +234,7 @@ public sealed class PackageBulkSeedWorker(
 
                         Interlocked.Add(ref fetchTicks, fetchWatch.ElapsedTicks);
                         await pipeline.Writer.WriteAsync(envelope, produceToken);
-                        await Task.Delay(batchDelay, produceToken);
+                        await Task.Delay(batchDelay, time, produceToken);
                     }
                 }
                 catch (OperationCanceledException) when (produceToken.IsCancellationRequested)

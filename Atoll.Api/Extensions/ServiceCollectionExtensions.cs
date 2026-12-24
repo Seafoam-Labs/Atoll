@@ -153,16 +153,22 @@ internal static class ServiceCollectionExtensions
             return services;
         }
 
-        public IServiceCollection AddAtollObservability()
+        public IServiceCollection AddAtollObservability(IHostEnvironment environment)
         {
             services.TryAddSingleton(TimeProvider.System);
             services.AddSingleton<AtollMetrics>();
             services.AddHostedService<TelemetryHeartbeat>();
 
-            services.AddOpenTelemetry()
+            var openTelemetry = services.AddOpenTelemetry()
                 .ConfigureResource(resource => ConfigureAtollResource(resource))
-                .WithLogging(_ => { }, options => options.IncludeFormattedMessage = true)
-                .UseOtlpExporter()
+                .WithLogging(_ => { }, options => options.IncludeFormattedMessage = true);
+
+            // Test hosts keep local metrics/tracing coverage but should not attempt OTLP
+            // connections to a collector that is not running.
+            if (!environment.IsEnvironment("Testing"))
+                openTelemetry.UseOtlpExporter();
+
+            openTelemetry
                 .WithMetrics(metrics => metrics
                     .AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()

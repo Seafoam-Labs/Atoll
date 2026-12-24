@@ -29,7 +29,7 @@ public sealed class MongoApiEndpointsTests
 
         _factory = new MongoApiTestFactory(_fixture);
         _client = _factory.CreateClient();
-        _mongo = MongoRepositoryFactory.CreateClient(_fixture);
+        _mongo = _fixture.Client;
     }
 
     [After(Test)]

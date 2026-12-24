@@ -4,7 +4,14 @@ namespace Atoll.Api.Tests.Support;
 
 internal static class GitTestAvailability
 {
-    public static async Task<bool> IsAvailableAsync()
+    private static readonly Lazy<Task<bool>> Availability = new(
+        ProbeAsync,
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
+    /// <summary>One process-wide <c>git --version</c> probe; each test's real git work stays isolated.</summary>
+    public static Task<bool> IsAvailableAsync() => Availability.Value;
+
+    private static async Task<bool> ProbeAsync()
     {
         try
         {

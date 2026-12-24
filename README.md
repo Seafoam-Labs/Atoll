@@ -97,10 +97,16 @@ Note: double underscores (`__`) are the standard .NET convention for nesting con
 
 ## Tests
 
-Fast tests without Docker:
+Fast tests without Docker (excludes the on-demand perf probes):
 
 ```bash
-dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --treenode-filter "/*/*/*/*[(Category!=RequiresGit)&(Category!=RequiresMongo)]"
+dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --treenode-filter "/*/*/*/*[(Category!=RequiresGit)&(Category!=RequiresMongo)&(Category!=Perf)]"
+```
+
+Perf probes (log-only cost measurements):
+
+```bash
+dotnet test --project Atoll.Api.Tests/Atoll.Api.Tests.csproj --treenode-filter "/*/*/*/*[Category=Perf]"
 ```
 
 Mongo-backed tests:

@@ -59,7 +59,8 @@ public class PackageBulkSeedWorkerTests
         IPackageRepository repo,
         FakeMirror mirror,
         BulkSeedStatusStore status,
-        ISeedExclusionRepository? exclusions = null)
+        ISeedExclusionRepository? exclusions = null,
+        TimeProvider? time = null)
     {
         var options = Options.Create(BulkOptions());
         var security = new InMemoryPackageSecurityRepository();
@@ -76,6 +77,7 @@ public class PackageBulkSeedWorkerTests
             mirror,
             status,
             options,
+            time ?? TimeProvider.System,
             NullLogger<PackageBulkSeedWorker>.Instance);
     }
 
@@ -224,19 +226,23 @@ public class PackageBulkSeedWorkerTests
     }
 
     [Test]
-    public async Task RunCycleAsync_EmptyIndex_SeedsNothing()
+    public async Task RunCycleAsync_EmptyIndex_SeedsNothingAndBacksOff()
     {
         var store = new PackageIndexStore(); // empty
         var repo = new InMemoryPackageRepository();
         var mirror = new FakeMirror();
-        var worker = CreateWorker(store, repo, mirror, new BulkSeedStatusStore(true));
+        var time = new RecordingTimeProvider();
+        var worker = CreateWorker(store, repo, mirror, new BulkSeedStatusStore(true), time: time);
 
-        var (seeded, _, _) = await worker.RunCycleAsync(10, TimeSpan.Zero, CancellationToken.None);
+        var (seeded, skipped, backedOff) = await worker.RunCycleAsync(10, TimeSpan.Zero, CancellationToken.None);
 
         using (Assert.Multiple())
         {
             await Assert.That(seeded).IsEqualTo(0);
+            await Assert.That(skipped).IsEqualTo(0);
+            await Assert.That(backedOff).IsTrue();
             await Assert.That(mirror.FetchedBatches).IsEmpty();
+            await Assert.That(time.RequestedDelays).IsEquivalentTo([TimeSpan.FromSeconds(15)]);
         }
     }
 
@@ -373,6 +379,51 @@ public class PackageBulkSeedWorkerTests
             {
                 _packageBases.Add(packageBase);
                 return Task.CompletedTask;
+            }
+        }
+    }
+
+    private sealed class RecordingTimeProvider : TimeProvider
+    {
+        private readonly Lock _gate = new();
+        private readonly List<TimeSpan> _delays = [];
+
+        public TimeSpan[] RequestedDelays
+        {
+            get
+            {
+                lock (_gate) return [.. _delays];
+            }
+        }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            lock (_gate) _delays.Add(dueTime);
+
+            if (dueTime != Timeout.InfiniteTimeSpan)
+                ThreadPool.QueueUserWorkItem(static arg =>
+                {
+                    var (callback, state) = ((TimerCallback Callback, object? State))arg!;
+                    callback(state);
+                }, (callback, state));
+
+            return new NoopTimer();
+        }
+
+        private sealed class NoopTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                return true;
+            }
+
+            public void Dispose()
+            {
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                return ValueTask.CompletedTask;
             }
         }
     }
